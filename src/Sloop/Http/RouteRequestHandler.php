@@ -188,7 +188,7 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @throws RuntimeException                   If validation fails the way Validator::validate() describes (PCRE, a file's stream, ICU, a message pattern)
      * @throws EntryNotFoundException             If an object rules() asks for cannot be resolved by the container
      * @throws ContainerException                 If a circular dependency is detected during resolution
-     * @throws ReflectionException                If its rules(), or a constructor or binding closure the container calls for an object rules() asks for, throws one, which propagates unwrapped (reflecting the subclass does not fail: validatedRequestClass() passes only classes that exist; and $request is created from that class, so invokeArgs() accepts it)
+     * @throws ReflectionException                If its rules(), or a constructor or binding closure the container calls, throws one, which propagates unwrapped (reflecting the subclass does not fail: validatedRequestClass() passes only classes that exist; and $request is created from that class, so invokeArgs() accepts it)
      * @throws InvalidArgumentException           If the Validator refuses the rules, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
      */
     private function validatedRequest(string $class, Request $sloopRequest): ValidatedRequest|ResponseInterface
@@ -475,8 +475,8 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * Reflect the action method a route names.
      *
      * Only this reflection is converted: a ReflectionException thrown by the
-     * application's own code (the action's body, a route middleware's
-     * process(), or a constructor or binding closure the container calls)
+     * application's own code (for example the action's body, a route
+     * middleware's process(), or a constructor the container calls)
      * propagates unchanged.
      *
      * @param  string           $className Controller class name
