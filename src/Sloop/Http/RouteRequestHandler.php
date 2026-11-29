@@ -475,8 +475,8 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * Reflect the action method a route names.
      *
      * Only this reflection is converted: a ReflectionException thrown by the
-     * action's body or a route middleware's process() is the application's
-     * own and propagates unchanged.
+     * application's own code (the action's body, a route middleware's
+     * process(), or a constructor the container calls) propagates unchanged.
      *
      * @param  string           $className Controller class name
      * @param  string           $method    Action method name
