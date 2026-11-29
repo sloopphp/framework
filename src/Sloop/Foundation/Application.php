@@ -248,7 +248,7 @@ final class Application implements RequestHandlerInterface
      * @throws \InvalidArgumentException When the Validator refuses the rules of a ValidatedRequest subclass, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
      * @throws EntryNotFoundException    When the response formatter, the controller, a route middleware or a typed dependency cannot be resolved by the container
      * @throws ContainerException        When dependency resolution detects a circular dependency
-     * @throws \ReflectionException      When the rules() of a ValidatedRequest subclass throws one, which propagates unwrapped
+     * @throws \ReflectionException      When the rules() of a ValidatedRequest subclass, or a constructor or binding closure the container calls, throws one, which propagates unwrapped
      */
     private function dispatchRoute(ServerRequestInterface $request): ResponseInterface
     {

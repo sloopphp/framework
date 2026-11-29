@@ -79,7 +79,7 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @throws InvalidArgumentException If the Validator refuses the rules of a ValidatedRequest subclass, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
      * @throws EntryNotFoundException   If the controller or a typed dependency cannot be resolved by the container
      * @throws ContainerException       If a circular dependency is detected during resolution
-     * @throws ReflectionException      If the rules() of a ValidatedRequest subclass throws one, which propagates unwrapped
+     * @throws ReflectionException      If the rules() of a ValidatedRequest subclass, or a constructor or binding closure the container calls, throws one, which propagates unwrapped
      */
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
@@ -124,7 +124,7 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @throws InvalidArgumentException            If the Validator refuses the rules of a ValidatedRequest subclass, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
      * @throws EntryNotFoundException              If a typed object dependency cannot be resolved by the container
      * @throws ContainerException                  If a circular dependency is detected during dependency resolution
-     * @throws ReflectionException                 If the rules() of a ValidatedRequest subclass throws one, which propagates unwrapped
+     * @throws ReflectionException                 If the rules() of a ValidatedRequest subclass, or a constructor or binding closure the container calls, throws one, which propagates unwrapped
      */
     private function buildActionArguments(string $className, string $method, Request $sloopRequest): array|ResponseInterface
     {
@@ -188,7 +188,7 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @throws RuntimeException                   If validation fails the way Validator::validate() describes (PCRE, a file's stream, ICU, a message pattern)
      * @throws EntryNotFoundException             If an object rules() asks for cannot be resolved by the container
      * @throws ContainerException                 If a circular dependency is detected during resolution
-     * @throws ReflectionException                If its rules() throws one, which propagates unwrapped (reflecting the subclass does not fail: validatedRequestClass() passes only classes that exist; and $request is created from that class, so invokeArgs() accepts it)
+     * @throws ReflectionException                If its rules(), or a constructor or binding closure the container calls, throws one, which propagates unwrapped (reflecting the subclass does not fail: validatedRequestClass() passes only classes that exist; and $request is created from that class, so invokeArgs() accepts it)
      * @throws InvalidArgumentException           If the Validator refuses the rules, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
      */
     private function validatedRequest(string $class, Request $sloopRequest): ValidatedRequest|ResponseInterface
@@ -475,8 +475,9 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * Reflect the action method a route names.
      *
      * Only this reflection is converted: a ReflectionException thrown by the
-     * action's body or a route middleware's process() is the application's
-     * own and propagates unchanged.
+     * application's own code (for example the action's body, a route
+     * middleware's process(), or a constructor the container calls)
+     * propagates unchanged.
      *
      * @param  string           $className Controller class name
      * @param  string           $method    Action method name

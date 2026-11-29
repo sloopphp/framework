@@ -448,21 +448,59 @@ final class ContainerTest extends TestCase
         $this->assertInstanceOf(ContainerExceptionInterface::class, $exception);
     }
 
-    public function testAReflectionExceptionFromTheConstructorIsWrappedInAContainerException(): void
+    public function testAReflectionExceptionFromTheConstructorPropagatesUnwrapped(): void
     {
         $e = $this->assertThrows(
-            ContainerException::class,
+            \ReflectionException::class,
             fn () => $this->container->get(ClassWhoseConstructorThrowsReflection::class),
         );
 
-        $this->assertSame(ContainerException::class, $e::class);
-        $this->assertSame(
-            'Failed to instantiate ' . ClassWhoseConstructorThrowsReflection::class . ': broken by the constructor',
-            $e->getMessage(),
+        $this->assertSame(\ReflectionException::class, $e::class);
+        $this->assertSame('broken by the constructor', $e->getMessage());
+        $this->assertNull($e->getPrevious());
+    }
+
+    public function testAReflectionExceptionFromTheConstructorOfADependencyPropagatesUnwrapped(): void
+    {
+        $e = $this->assertThrows(
+            \ReflectionException::class,
+            fn () => $this->container->get(ClassNeedingAThrowingConstructor::class),
         );
-        $this->assertSame(0, $e->getCode());
-        $this->assertInstanceOf(\ReflectionException::class, $e->getPrevious());
-        $this->assertSame('broken by the constructor', $e->getPrevious()->getMessage());
+
+        $this->assertSame(\ReflectionException::class, $e::class);
+        $this->assertSame('broken by the constructor', $e->getMessage());
+        $this->assertNull($e->getPrevious());
+    }
+
+    public function testAReflectionExceptionFromABindingClosureResolvedAsADependencyPropagatesUnwrapped(): void
+    {
+        $this->container->bind(SimpleInterface::class, static function (): never {
+            throw new \ReflectionException('broken by the binding');
+        });
+
+        $e = $this->assertThrows(
+            \ReflectionException::class,
+            fn () => $this->container->get(ClassWithInterfaceDependency::class),
+        );
+
+        $this->assertSame(\ReflectionException::class, $e::class);
+        $this->assertSame('broken by the binding', $e->getMessage());
+        $this->assertNull($e->getPrevious());
+    }
+
+    public function testResolvingAgainAfterAThrowingConstructorDoesNotReportACircularDependency(): void
+    {
+        $this->assertThrows(
+            \ReflectionException::class,
+            fn () => $this->container->get(ClassNeedingAThrowingConstructor::class),
+        );
+
+        $e = $this->assertThrows(
+            \ReflectionException::class,
+            fn () => $this->container->get(ClassNeedingAThrowingConstructor::class),
+        );
+
+        $this->assertSame(\ReflectionException::class, $e::class);
     }
 }
 
@@ -605,5 +643,13 @@ class ClassWhoseConstructorThrowsReflection
     public function __construct()
     {
         throw new \ReflectionException('broken by the constructor');
+    }
+}
+
+readonly class ClassNeedingAThrowingConstructor
+{
+    public function __construct(
+        public ClassWhoseConstructorThrowsReflection $dependency,
+    ) {
     }
 }
