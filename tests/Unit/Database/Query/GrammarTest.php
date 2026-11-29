@@ -785,6 +785,26 @@ final class GrammarTest extends TestCase
         $this->assertSame([], $compiled->bindings);
     }
 
+    public function testSetClauseBindsAColumnReferenceFromASubclassBeforeItsValue(): void
+    {
+        $grammar = new class () extends Grammar {
+            protected function compileColumnReference(
+                string|Expression $column,
+                bool $allowEveryColumn = false,
+            ): CompiledSql {
+                return new CompiledSql('COL(?)', [$column]);
+            }
+        };
+
+        $compiled = $grammar->compileUpdate(new UpdateSpec(
+            table:       'users',
+            assignments: [new Assignment('score', 1), new Assignment('rank', 2)],
+        ));
+
+        $this->assertSame('UPDATE `users` SET COL(?) = ?, COL(?) = ?', $compiled->sql);
+        $this->assertSame(['score', 1, 'rank', 2], $compiled->bindings);
+    }
+
     public function testUpdateWithNothingToAssignWritesNoSetClause(): void
     {
         $compiled = new Grammar()->compileUpdate(new UpdateSpec(table: 'users'));

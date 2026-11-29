@@ -19,6 +19,11 @@ use Sloop\Database\Dialect;
  * Identifiers are quoted with backticks and the table prefix is applied while
  * quoting, which is why a table name written inside an Expression never picks
  * one up: the SQL of an Expression is embedded as given.
+ *
+ * Bindings gathered in a loop are appended one at a time rather than merged.
+ * array_merge() copies the whole list on every call, so merging inside a loop
+ * costs the square of the bindings a statement carries: a long IN list, many
+ * conditions or many assigned columns.
  */
 class Grammar
 {
@@ -284,9 +289,11 @@ class Grammar
         $bindings = array_merge($with->bindings, $first->bindings);
 
         foreach ($spec->unions as $union) {
-            $added    = $union->query->compile();
-            $sql     .= ($union->all ? ' UNION ALL (' : ' UNION (') . $added->sql . ')';
-            $bindings = array_merge($bindings, $added->bindings);
+            $added = $union->query->compile();
+            $sql  .= ($union->all ? ' UNION ALL (' : ' UNION (') . $added->sql . ')';
+            foreach ($added->bindings as $binding) {
+                $bindings[] = $binding;
+            }
         }
 
         $orderBy = $this->compileOrderBy($spec->orders);
@@ -488,9 +495,11 @@ class Grammar
                 ? ''
                 : ' (' . implode(', ', array_map(IdentifierQuoter::quoteSegment(...), $commonTable->columns)) . ')';
 
-            $parts[]  = IdentifierQuoter::quoteSegment($this->prefix . $commonTable->name)
+            $parts[] = IdentifierQuoter::quoteSegment($this->prefix . $commonTable->name)
                 . $columns . ' AS (' . $inner->sql . ')';
-            $bindings = array_merge($bindings, $inner->bindings);
+            foreach ($inner->bindings as $binding) {
+                $bindings[] = $binding;
+            }
         }
 
         return new CompiledSql(
@@ -596,8 +605,10 @@ class Grammar
                 $column instanceof FunctionCall     => $this->compileAggregate($column),
                 default                             => $this->compileColumnReference($column, allowEveryColumn: true),
             };
-            $parts[]  = $compiled->sql;
-            $bindings = array_merge($bindings, $compiled->bindings);
+            $parts[] = $compiled->sql;
+            foreach ($compiled->bindings as $binding) {
+                $bindings[] = $binding;
+            }
         }
 
         return new CompiledSql(implode(', ', $parts), $bindings);
@@ -687,8 +698,10 @@ class Grammar
         foreach ($joins as $join) {
             $on = $this->compileConditionList($join->conditions, ' ON ');
 
-            $sql     .= ' ' . $join->type->value . ' ' . $this->quoteTable($join->table) . $on->sql;
-            $bindings = array_merge($bindings, $on->bindings);
+            $sql .= ' ' . $join->type->value . ' ' . $this->quoteTable($join->table) . $on->sql;
+            foreach ($on->bindings as $binding) {
+                $bindings[] = $binding;
+            }
         }
 
         return new CompiledSql($sql, $bindings);
@@ -777,9 +790,6 @@ class Grammar
                 $compiled = $this->compileValue($value);
                 $parts[]  = $compiled->sql;
 
-                // Appended rather than merged: this loop runs once per value
-                // rather than once per clause, so copying the whole array each
-                // time costs the square of the values written.
                 foreach ($compiled->bindings as $binding) {
                     $bindings[] = $binding;
                 }
@@ -817,10 +827,15 @@ class Grammar
         $bindings = [];
 
         foreach ($assignments as $assignment) {
-            $column   = $this->compileColumnReference($assignment->column);
-            $value    = $this->compileValue($assignment->value);
-            $parts[]  = $column->sql . ' = ' . $value->sql;
-            $bindings = array_merge($bindings, $column->bindings, $value->bindings);
+            $column  = $this->compileColumnReference($assignment->column);
+            $value   = $this->compileValue($assignment->value);
+            $parts[] = $column->sql . ' = ' . $value->sql;
+            foreach ($column->bindings as $binding) {
+                $bindings[] = $binding;
+            }
+            foreach ($value->bindings as $binding) {
+                $bindings[] = $binding;
+            }
         }
 
         return new CompiledSql(' SET ' . implode(', ', $parts), $bindings);
@@ -853,7 +868,9 @@ class Grammar
         foreach ($groupings as $grouping) {
             $compiled = $this->compileColumnReference($grouping);
             $parts[]  = $compiled->sql;
-            $bindings = array_merge($bindings, $compiled->bindings);
+            foreach ($compiled->bindings as $binding) {
+                $bindings[] = $binding;
+            }
         }
 
         return new CompiledSql(' GROUP BY ' . implode(', ', $parts), $bindings);
@@ -944,9 +961,11 @@ class Grammar
                 continue;
             }
 
-            $compiled      = $this->compileWherePart($part);
-            $sql          .= $compiled->sql;
-            $bindings      = array_merge($bindings, $compiled->bindings);
+            $compiled = $this->compileWherePart($part);
+            $sql     .= $compiled->sql;
+            foreach ($compiled->bindings as $binding) {
+                $bindings[] = $binding;
+            }
             $atClauseStart = false;
         }
 
@@ -1322,7 +1341,9 @@ class Grammar
         foreach ($condition->values as $value) {
             $compiled = $this->compileValue($value);
             $parts[]  = $compiled->sql;
-            $bindings = array_merge($bindings, $compiled->bindings);
+            foreach ($compiled->bindings as $binding) {
+                $bindings[] = $binding;
+            }
         }
 
         return new CompiledSql(
@@ -1429,11 +1450,13 @@ class Grammar
         $bindings = [];
 
         foreach ($orders as $order) {
-            $column   = $order->column instanceof WindowExpression
+            $column  = $order->column instanceof WindowExpression
                 ? $this->compileWindow($order->column)
                 : $this->compileColumnReference($order->column);
-            $parts[]  = $column->sql . ($order->direction === null ? '' : ' ' . $order->direction->value);
-            $bindings = array_merge($bindings, $column->bindings);
+            $parts[] = $column->sql . ($order->direction === null ? '' : ' ' . $order->direction->value);
+            foreach ($column->bindings as $binding) {
+                $bindings[] = $binding;
+            }
         }
 
         return new CompiledSql(' ORDER BY ' . implode(', ', $parts), $bindings);
@@ -1536,7 +1559,9 @@ class Grammar
             foreach ($window->partitions as $partition) {
                 $compiled     = $this->compileColumnReference($partition);
                 $partitions[] = $compiled->sql;
-                $bindings     = array_merge($bindings, $compiled->bindings);
+                foreach ($compiled->bindings as $binding) {
+                    $bindings[] = $binding;
+                }
             }
 
             $over[] = 'PARTITION BY ' . implode(', ', $partitions);
@@ -1669,7 +1694,9 @@ class Grammar
 
             if ($argument instanceof Expression) {
                 $written[] = $argument->sql();
-                $bindings  = array_merge($bindings, $argument->bindings());
+                foreach ($argument->bindings() as $binding) {
+                    $bindings[] = $binding;
+                }
 
                 continue;
             }
