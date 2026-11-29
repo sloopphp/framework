@@ -480,7 +480,7 @@ final class ContainerTest extends TestCase
 
         $e = $this->assertThrows(
             \ReflectionException::class,
-            fn () => $this->container->get(ClassNeedingSimpleInterface::class),
+            fn () => $this->container->get(ClassWithInterfaceDependency::class),
         );
 
         $this->assertSame(\ReflectionException::class, $e::class);
@@ -650,14 +650,6 @@ readonly class ClassNeedingAThrowingConstructor
 {
     public function __construct(
         public ClassWhoseConstructorThrowsReflection $dependency,
-    ) {
-    }
-}
-
-readonly class ClassNeedingSimpleInterface
-{
-    public function __construct(
-        public SimpleInterface $dependency,
     ) {
     }
 }
