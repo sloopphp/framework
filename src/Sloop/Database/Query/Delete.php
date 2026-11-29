@@ -70,7 +70,7 @@ final class Delete extends BuilderWhere
      * Write this statement as SQL together with the values its placeholders need.
      *
      * @return CompiledSql
-     * @throws LogicException           When a group of conditions was left open, an offset was set, or the set of an IN test carries a limit
+     * @throws LogicException           When a group of conditions was left open, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed
      */
     public function compile(): CompiledSql
@@ -100,7 +100,7 @@ final class Delete extends BuilderWhere
      * so where this runs is whatever the route answers now.
      *
      * @return int                         Rows removed
-     * @throws LogicException              When a group of conditions was left open, an offset was set, the set of an IN test carries a limit, or the connection is in strict mode and nothing narrows the statement
+     * @throws LogicException              When a group of conditions was left open, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or the connection is in strict mode and nothing narrows the statement
      * @throws InvalidArgumentException    When an identifier is malformed
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
