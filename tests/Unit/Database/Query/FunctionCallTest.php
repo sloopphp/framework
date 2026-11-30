@@ -10,11 +10,14 @@ use Pdo\Sqlite;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sloop\Database\Connection;
+use Sloop\Database\Query\ColumnName;
+use Sloop\Database\Query\CompiledSql;
 use Sloop\Database\Query\Expression;
 use Sloop\Database\Query\FunctionCall;
 use Sloop\Database\Query\Grammar;
 use Sloop\Database\Query\WindowExpression;
 use Sloop\Tests\Support\ThrowsAssertions;
+use stdClass;
 
 // The named factories on Expression are the fluent way into a window call:
 // each names one function and takes its arguments, and over() turns that into
@@ -300,5 +303,71 @@ final class FunctionCallTest extends TestCase
     public function testTheFunctionNameIsTrimmed(): void
     {
         $this->assertSame('SUM', Expression::fn('  SUM  ')->function);
+    }
+
+    #[DataProvider('provideArgumentsOfAnotherType')]
+    public function testAnArgumentOfAnotherTypeIsRefusedWhereTheCallIsMade(mixed $argument, string $type): void
+    {
+        $thrown = $this->assertThrows(
+            InvalidArgumentException::class,
+            // @phpstan-ignore argument.type (the point of the test is that the constructor refuses it)
+            static fn (): FunctionCall => new FunctionCall('COUNT', [$argument]),
+        );
+
+        $this->assertSame(
+            'An argument names a column, is an Expression, or is a value to bind, got ' . $type . ' at index 0.',
+            $thrown->getMessage(),
+        );
+    }
+
+    /**
+     * @return array<string, array{mixed, string}>
+     */
+    public static function provideArgumentsOfAnotherType(): array
+    {
+        return [
+            'object'        => [new stdClass(), 'stdClass'],
+            'array'         => [['amount'], 'array'],
+            'column name'   => [Expression::column('amount'), ColumnName::class],
+            'function call' => [Expression::sum('amount'), FunctionCall::class],
+        ];
+    }
+
+    public function testTheIndexOfARefusedArgumentCountsFromTheStartOfTheList(): void
+    {
+        $thrown = $this->assertThrows(
+            InvalidArgumentException::class,
+            // @phpstan-ignore argument.type (the point of the test is that the constructor refuses it)
+            static fn (): FunctionCall => new FunctionCall('COUNT', ['first' => 'amount', 'second' => new stdClass()]),
+        );
+
+        $this->assertSame(
+            'An argument names a column, is an Expression, or is a value to bind, got stdClass at index 1.',
+            $thrown->getMessage(),
+        );
+    }
+
+    public function testACallWithAnArgumentOfAnotherTypeNeverReachesTheStatementItIsSelectedIn(): void
+    {
+        $thrown = $this->assertThrows(
+            InvalidArgumentException::class,
+            fn (): CompiledSql => $this->connection
+                // @phpstan-ignore argument.type (the point of the test is that the constructor refuses it)
+                ->select(new FunctionCall('COUNT', [new stdClass()]))
+                ->from('orders')
+                ->compile(),
+        );
+
+        $this->assertSame(
+            'An argument names a column, is an Expression, or is a value to bind, got stdClass at index 0.',
+            $thrown->getMessage(),
+        );
+    }
+
+    public function testTheArgumentsKeepTheKeysTheyWereGivenUnder(): void
+    {
+        $call = new FunctionCall('GROUP_CONCAT', ['first' => 'status', 'second' => 'amount']);
+
+        $this->assertSame(['first' => 'status', 'second' => 'amount'], $call->arguments);
     }
 }

@@ -54,7 +54,9 @@ final readonly class FunctionCall
      *
      * The arguments tell columns from values apart by type, the same way
      * WindowExpression reads them: a string names a column and is quoted, an
-     * Expression is written as it stands, and anything else is bound.
+     * Expression is written as it stands, and a scalar or null is bound.
+     * Anything else is refused here, where the call is made, rather than once
+     * a statement holding the call is compiled.
      *
      * The keys are whatever the caller's array had -- `fn()` spread with named
      * keys leaves them string -- and are dropped when over() hands the call to
@@ -74,7 +76,7 @@ final readonly class FunctionCall
      * @param  bool                                                     $distinct  Whether the call reads each distinct value once
      * @param  array<int|string, mixed>                                 $orders    Order instances the call reads its values in, written inside the parentheses
      * @param  string|null                                              $separator Text joining the values, or null to write none and leave the server's comma
-     * @throws InvalidArgumentException                                 When the function name is empty, a sort term is not an Order, a DISTINCT call names every column, or the separator holds a backslash
+     * @throws InvalidArgumentException                                 When the function name is empty, an argument is neither a column name, an expression, nor a value, a sort term is not an Order, a DISTINCT call names every column, or the separator holds a backslash
      */
     public function __construct(
         string $function,
@@ -88,6 +90,10 @@ final readonly class FunctionCall
         if ($this->function === '') {
             throw new InvalidArgumentException('A function call needs a function name.');
         }
+
+        // Checked only: the keys stay as they were given, since a spread into
+        // Expression::fn() may leave string keys that a caller can still read.
+        ClauseParts::toArguments($arguments);
 
         if ($distinct) {
             foreach ($arguments as $argument) {
