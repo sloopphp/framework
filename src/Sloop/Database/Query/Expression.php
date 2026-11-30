@@ -219,8 +219,8 @@ final readonly class Expression
      * way to write a call whose arguments this class gives no shape for.
      *
      * Arguments tell columns from values apart by type: a string names a column
-     * and is quoted, an Expression is written as it stands, and anything else is
-     * bound.
+     * and is quoted, an Expression is written as it stands, and a scalar or
+     * null is bound.
      *
      * @param  string                          $function     Name of the function, in any case
      * @param  string|self|int|float|bool|null ...$arguments Arguments of the call, in written order
