@@ -12,7 +12,9 @@ use InvalidArgumentException;
  * A spec is handed plain arrays and has to answer with lists of the right
  * element type, and the WHERE and ORDER BY clauses read the same whichever
  * statement carries them. The checking lives here so that both specs give the
- * same answer and the same message for the same wrong value.
+ * same answer and the same message for the same wrong value. The arguments of
+ * a function call are checked here for the same reason: a call selected as an
+ * aggregate and a window both take them.
  *
  * @internal Part of the seam between a query builder and a Grammar.
  */
@@ -92,6 +94,45 @@ final class ClauseParts
         }
 
         return $writes;
+    }
+
+    /**
+     * Reindex the arguments of a function call as a list and reject what cannot be written as one.
+     *
+     * A string names a column, an Expression is written as it stands, and a
+     * scalar or null is bound; nothing else has a way into the SQL. Both a
+     * call selected as an aggregate and a window read their arguments through
+     * here, so either refuses the same value with the same message. The
+     * position counts from the start of the list rather than naming the key,
+     * because a key given by spreading into a factory carries no meaning.
+     *
+     * @param  array<int|string, mixed>                    $arguments Arguments as the caller gave them
+     * @return list<string|Expression|int|float|bool|null> Arguments as a list
+     * @throws InvalidArgumentException                    When an argument is neither a column name, an expression, nor a value
+     */
+    public static function toArguments(array $arguments): array
+    {
+        $list = [];
+
+        foreach (array_values($arguments) as $index => $argument) {
+            if (
+                $argument !== null
+                && !\is_string($argument)
+                && !\is_int($argument)
+                && !\is_float($argument)
+                && !\is_bool($argument)
+                && !$argument instanceof Expression
+            ) {
+                throw new InvalidArgumentException(
+                    'An argument names a column, is an Expression, or is a value to bind, got '
+                    . get_debug_type($argument) . ' at index ' . $index . '.',
+                );
+            }
+
+            $list[] = $argument;
+        }
+
+        return $list;
     }
 
     /**

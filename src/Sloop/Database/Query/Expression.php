@@ -145,15 +145,16 @@ final readonly class Expression
      * embedded as it stands and both are the caller's problem.
      *
      * Arguments tell columns from values apart by type: a string names a
-     * column, an Expression is written as it stands, and anything else is
-     * bound. `$orders` takes a column name for each term, with a direction
-     * where a string key gives one — `['score' => 'DESC', 'id']` sorts by score
-     * descending and then by id ascending. An Expression stands as a term of
-     * its own and carries no direction, since its SQL already says how it
-     * sorts. A direction written anywhere but as the value under its own
-     * column is refused, since it would otherwise sort by a column of that
-     * name; a column whose name is written in digits therefore takes its
-     * direction as an Expression, PHP reading such a key as an integer.
+     * column, an Expression is written as it stands, a scalar or null is
+     * bound, and anything else is refused. `$orders` takes a column name for
+     * each term, with a direction where a string key gives one —
+     * `['score' => 'DESC', 'id']` sorts by score descending and then by id
+     * ascending. An Expression stands as a term of its own and carries no
+     * direction, since its SQL already says how it sorts. A direction written
+     * anywhere but as the value under its own column is refused, since it
+     * would otherwise sort by a column of that name; a column whose name is
+     * written in digits therefore takes its direction as an Expression, PHP
+     * reading such a key as an integer.
      *
      * Unlike the other factories here this returns a WindowExpression, since
      * what it describes is resolved when the statement is compiled rather than
@@ -218,8 +219,8 @@ final readonly class Expression
      * way to write a call whose arguments this class gives no shape for.
      *
      * Arguments tell columns from values apart by type: a string names a column
-     * and is quoted, an Expression is written as it stands, and anything else is
-     * bound.
+     * and is quoted, an Expression is written as it stands, and a scalar or
+     * null is bound.
      *
      * @param  string                          $function     Name of the function, in any case
      * @param  string|self|int|float|bool|null ...$arguments Arguments of the call, in written order

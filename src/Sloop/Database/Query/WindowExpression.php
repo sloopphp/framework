@@ -82,9 +82,9 @@ final readonly class WindowExpression
      * Describe one window function call.
      *
      * The arguments tell columns from values apart by type: a string names a
-     * column and is quoted, an Expression is written as it stands, and anything
-     * else is bound. A column that has to be written as a value — a numeric
-     * literal, say — goes in as an Expression.
+     * column and is quoted, an Expression is written as it stands, a scalar or
+     * null is bound, and anything else is refused. A column that has to be
+     * written as a value — a numeric literal, say — goes in as an Expression.
      *
      * The sort terms are Order instances, the same shape a Grammar reads an
      * ORDER BY clause from. Expression::over() and orderBy() are what turn the
@@ -120,7 +120,7 @@ final readonly class WindowExpression
             );
         }
 
-        $this->arguments  = self::toArguments($arguments);
+        $this->arguments  = ClauseParts::toArguments($arguments);
         $this->partitions = self::toPartitions($partitions);
         $this->orders     = self::toOrders($orders);
         $this->frame      = $frame;
@@ -249,38 +249,6 @@ final readonly class WindowExpression
     private function withFrame(WindowFrame $frame): self
     {
         return new self($this->function, $this->arguments, $this->partitions, $this->orders, $frame);
-    }
-
-    /**
-     * Reindex the arguments as a list and reject what cannot be written as one.
-     *
-     * @param  array<int|string, mixed>                    $arguments Arguments as the caller gave them
-     * @return list<string|Expression|int|float|bool|null> Arguments as a list
-     * @throws InvalidArgumentException                    When an argument is neither a column name, an expression, nor a value
-     */
-    private static function toArguments(array $arguments): array
-    {
-        $list = [];
-
-        foreach (array_values($arguments) as $index => $argument) {
-            if (
-                $argument !== null
-                && !\is_string($argument)
-                && !\is_int($argument)
-                && !\is_float($argument)
-                && !\is_bool($argument)
-                && !$argument instanceof Expression
-            ) {
-                throw new InvalidArgumentException(
-                    'An argument names a column, is an Expression, or is a value to bind, got '
-                    . get_debug_type($argument) . ' at index ' . $index . '.',
-                );
-            }
-
-            $list[] = $argument;
-        }
-
-        return $list;
     }
 
     /**
