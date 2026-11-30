@@ -149,12 +149,12 @@ final readonly class Expression
      * bound, and anything else is refused. `$orders` takes a column name for
      * each term, with a direction where a string key gives one —
      * `['score' => 'DESC', 'id']` sorts by score descending and then by id
-     * ascending. An Expression stands as a term of
-     * its own and carries no direction, since its SQL already says how it
-     * sorts. A direction written anywhere but as the value under its own
-     * column is refused, since it would otherwise sort by a column of that
-     * name; a column whose name is written in digits therefore takes its
-     * direction as an Expression, PHP reading such a key as an integer.
+     * ascending. An Expression stands as a term of its own and carries no
+     * direction, since its SQL already says how it sorts. A direction written
+     * anywhere but as the value under its own column is refused, since it
+     * would otherwise sort by a column of that name; a column whose name is
+     * written in digits therefore takes its direction as an Expression, PHP
+     * reading such a key as an integer.
      *
      * Unlike the other factories here this returns a WindowExpression, since
      * what it describes is resolved when the statement is compiled rather than
