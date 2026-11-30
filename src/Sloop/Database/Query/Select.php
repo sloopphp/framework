@@ -1092,7 +1092,7 @@ final class Select extends BuilderWhere
      *
      * @return CompiledSql
      * @throws LogicException           When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
-     * @throws InvalidArgumentException When an identifier is malformed
+     * @throws InvalidArgumentException When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      */
     public function compile(): CompiledSql
     {
@@ -1572,7 +1572,7 @@ final class Select extends BuilderWhere
      *
      * @return Result                      Rows the statement read
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
-     * @throws InvalidArgumentException    When an identifier is malformed
+     * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When the statement fails, or a persistent connection carries a residual transaction that cannot be rolled back
@@ -1593,7 +1593,7 @@ final class Select extends BuilderWhere
      *
      * @return array<array-key, int|float|string|bool|DateTimeImmutable|null>|null The row, or null when nothing matched
      * @throws LogicException                                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
-     * @throws InvalidArgumentException                                            When an identifier is malformed
+     * @throws InvalidArgumentException                                            When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException                                             When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException                                         When the connection cannot be obtained
      * @throws DatabaseException                                                   When the statement fails
@@ -1615,7 +1615,7 @@ final class Select extends BuilderWhere
      * @param  string                                       $column Column to read
      * @return int|float|string|bool|DateTimeImmutable|null Its value, or null when nothing matched
      * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement is combined with others and a column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed
+     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException                  When the connection cannot be obtained
      * @throws DatabaseException                            When the statement fails
@@ -1641,7 +1641,7 @@ final class Select extends BuilderWhere
      *
      * @return list<array<array-key, int|float|string|bool|DateTimeImmutable|null>> Rows in the order they were read
      * @throws LogicException                                                       When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
-     * @throws InvalidArgumentException                                             When an identifier is malformed
+     * @throws InvalidArgumentException                                             When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException                                              When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException                                          When the connection cannot be obtained
      * @throws DatabaseException                                                    When the statement fails
@@ -1675,7 +1675,7 @@ final class Select extends BuilderWhere
      *
      * @return int                         How many rows matched
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the lock is NOWAIT
-     * @throws InvalidArgumentException    When an identifier is malformed
+     * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When the statement fails
@@ -1713,7 +1713,7 @@ final class Select extends BuilderWhere
      *
      * @return bool                        True when at least one row matched
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
-     * @throws InvalidArgumentException    When an identifier is malformed
+     * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When the statement fails
@@ -1731,7 +1731,7 @@ final class Select extends BuilderWhere
      *
      * @return bool                        True when nothing matched
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
-     * @throws InvalidArgumentException    When an identifier is malformed
+     * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When the statement fails
@@ -1758,7 +1758,7 @@ final class Select extends BuilderWhere
      * @param  string|Expression                            $column What to add up: a column name, or an expression to total
      * @return int|float|string|bool|DateTimeImmutable|null The total, or null when nothing matched
      * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed
+     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException                  When the connection cannot be obtained
      * @throws DatabaseException                            When the statement fails
@@ -1779,7 +1779,7 @@ final class Select extends BuilderWhere
      * @param  string|Expression                            $column What to average: a column name, or an expression to average
      * @return int|float|string|bool|DateTimeImmutable|null The average, or null when nothing matched
      * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed
+     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException                  When the connection cannot be obtained
      * @throws DatabaseException                            When the statement fails
@@ -1800,7 +1800,7 @@ final class Select extends BuilderWhere
      * @param  string|Expression                            $column What to take the smallest of: a column name, or an expression
      * @return int|float|string|bool|DateTimeImmutable|null The smallest value, or null when nothing matched
      * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed
+     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException                  When the connection cannot be obtained
      * @throws DatabaseException                            When the statement fails
@@ -1819,7 +1819,7 @@ final class Select extends BuilderWhere
      * @param  string|Expression                            $column What to take the largest of: a column name, or an expression
      * @return int|float|string|bool|DateTimeImmutable|null The largest value, or null when nothing matched
      * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed
+     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException                  When the connection cannot be obtained
      * @throws DatabaseException                            When the statement fails
@@ -1896,7 +1896,7 @@ final class Select extends BuilderWhere
      * @param  string|null                                                    $keyColumn   Column whose values key them, or null for a list
      * @return array<array-key, int|float|string|bool|DateTimeImmutable|null> Values, keyed when a key column was given
      * @throws LogicException                                                 When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement is combined with others and a column is named with its table
-     * @throws InvalidArgumentException                                       When an identifier is malformed or the two columns come back under one name
+     * @throws InvalidArgumentException                                       When an identifier is malformed, an aggregate carries DISTINCT, a sort order or a separator it does not take, or the two columns come back under one name
      * @throws DatabaseConfigException                                        When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException                                    When the connection cannot be obtained
      * @throws DatabaseException                                              When the statement fails
@@ -1965,7 +1965,7 @@ final class Select extends BuilderWhere
      * @param  int                         $page    1-based number of the page to read
      * @return Paginator                   The page, with the size of the set it came from
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, a row window is already set, or the rows are held with NOWAIT
-     * @throws InvalidArgumentException    When the page size or number is below one, or an identifier is malformed
+     * @throws InvalidArgumentException    When the page size or number is below one, an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When either statement fails
@@ -2012,7 +2012,7 @@ final class Select extends BuilderWhere
      * @param  callable                    $callback Given (Result $batch, int $index); returning false stops the walk
      * @return bool                        False when the callback stopped the walk, true when the rows ran out
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or a row window is already set
-     * @throws InvalidArgumentException    When the batch size is below one, or an identifier is malformed
+     * @throws InvalidArgumentException    When the batch size is below one, an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When a statement fails
@@ -2078,7 +2078,7 @@ final class Select extends BuilderWhere
      * @param  string                      $column   Column to walk by; has to be selected and to hold a value per row
      * @return bool                        False when the callback stopped the walk, true when the rows ran out
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, a row window or a sort is already set, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException    When the batch size is below one, or an identifier is malformed
+     * @throws InvalidArgumentException    When the batch size is below one, an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When a statement fails
