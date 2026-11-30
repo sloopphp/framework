@@ -145,8 +145,8 @@ final readonly class Expression
      * embedded as it stands and both are the caller's problem.
      *
      * Arguments tell columns from values apart by type: a string names a
-     * column, an Expression is written as it stands, and anything else is
-     * bound. `$orders` takes a column name for each term, with a direction
+     * column, an Expression is written as it stands, a scalar or null is
+     * bound, and anything else is refused. `$orders` takes a column name for each term, with a direction
      * where a string key gives one — `['score' => 'DESC', 'id']` sorts by score
      * descending and then by id ascending. An Expression stands as a term of
      * its own and carries no direction, since its SQL already says how it

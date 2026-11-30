@@ -82,9 +82,9 @@ final readonly class WindowExpression
      * Describe one window function call.
      *
      * The arguments tell columns from values apart by type: a string names a
-     * column and is quoted, an Expression is written as it stands, and anything
-     * else is bound. A column that has to be written as a value — a numeric
-     * literal, say — goes in as an Expression.
+     * column and is quoted, an Expression is written as it stands, a scalar or
+     * null is bound, and anything else is refused. A column that has to be
+     * written as a value — a numeric literal, say — goes in as an Expression.
      *
      * The sort terms are Order instances, the same shape a Grammar reads an
      * ORDER BY clause from. Expression::over() and orderBy() are what turn the
