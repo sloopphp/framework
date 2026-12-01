@@ -66,7 +66,7 @@ abstract class Query
      * @throws InvalidArgumentException    When an identifier is malformed, an aggregate in a Select, an Update or a Delete carries DISTINCT, a sort order or a separator it does not take, or a column an Insert overwrites is not being written
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
-     * @throws DatabaseException           When the statement fails, or a persistent connection carries a residual transaction that cannot be rolled back
+     * @throws DatabaseException           When the statement fails, an Insert with upsert() cannot read the server version, or a persistent connection carries a residual transaction that cannot be rolled back
      * @throws UnexpectedValueException    When the driver returns, to a Select, a value outside the types it contracts to
      */
     abstract public function execute(): Result|int|string;

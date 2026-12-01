@@ -248,7 +248,7 @@ final class Insert extends Builder
      * @throws InvalidArgumentException    When an identifier is malformed or a column to overwrite is not being written
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
-     * @throws DatabaseException           When the statement fails, or a persistent connection carries a residual transaction that cannot be rolled back
+     * @throws DatabaseException           When the statement fails, the server version cannot be read for upsert(), or a persistent connection carries a residual transaction that cannot be rolled back
      */
     public function execute(): int|string
     {

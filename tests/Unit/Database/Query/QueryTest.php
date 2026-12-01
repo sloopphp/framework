@@ -46,14 +46,14 @@ final class QueryTest extends TestCase
         $render     = static fn (Query $query): string => $query->toRawSql();
 
         // The call runs the body of Query::toRawSql(), which each builder
-        // reaches through parent::, so mutation testing runs this class's tests
-        // against mutations of that method. The call would still work were the method protected,
-        // since it is dispatched to the builder's public declaration; the
-        // visibility itself is checked by reflection.
+        // reaches through parent::, so mutation testing runs this class's
+        // tests against mutations of that method. The call would still work
+        // were the method protected, since it is dispatched to the builder's
+        // public declaration; the visibility itself is checked by
+        // testAMethodEveryStatementAnswersIsPublicOnTheQueryType.
         $this->assertSame(
             'SELECT * FROM `users` WHERE `status` = \'active\'',
             $render($connection->select()->from('users')->where('status', 'active')),
         );
-        $this->assertTrue(new ReflectionMethod(Query::class, 'toRawSql')->isPublic());
     }
 }
