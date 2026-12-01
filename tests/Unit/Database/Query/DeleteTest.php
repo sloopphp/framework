@@ -74,6 +74,13 @@ final class DeleteTest extends TestCase
         $this->assertSame(['blocked', 1], $delete->toBindings());
     }
 
+    public function testRawSqlWritesTheValuesInPlaceOfThePlaceholders(): void
+    {
+        $delete = $this->delete()->where('status', 'blocked');
+
+        $this->assertSame('DELETE FROM `users` WHERE `status` = \'blocked\'', $delete->toRawSql());
+    }
+
     public function testAConditionComparesAgainstAColumnNameHereToo(): void
     {
         // whereIn() and the rest of the WHERE clause live in BuilderWhere, so

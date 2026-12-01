@@ -7,6 +7,7 @@ namespace Sloop\Database\Query;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use LogicException;
+use RuntimeException;
 use Sloop\Database\CastMode;
 use Sloop\Database\ConnectionRoute;
 use Sloop\Database\Exception\DatabaseConfigException;
@@ -1097,6 +1098,50 @@ final class Select extends BuilderWhere
     public function compile(): CompiledSql
     {
         return $this->compileReading(null, $this->limit, $this->offset);
+    }
+
+    /**
+     * The SQL of this statement, with the placeholders left in place.
+     *
+     * @return string
+     * @throws LogicException           When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
+     * @throws InvalidArgumentException When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     */
+    public function toSql(): string
+    {
+        return $this->compile()->sql;
+    }
+
+    /**
+     * The values for the placeholders of this statement, in placeholder order.
+     *
+     * @return list<scalar|null>
+     * @throws LogicException           When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
+     * @throws InvalidArgumentException When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     */
+    public function toBindings(): array
+    {
+        return $this->compile()->bindings;
+    }
+
+    /**
+     * The SQL with the values written into it, for reading rather than running.
+     *
+     * Query::toRawSql() describes how the values are written in and why
+     * this opens a connection; this declaration lists what this statement
+     * refuses.
+     *
+     * @return string
+     * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
+     * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     * @throws RuntimeException            When the driver declines to quote a string
+     * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException When the connection cannot be obtained
+     * @throws DatabaseException           When a persistent connection carries a residual transaction that cannot be rolled back
+     */
+    public function toRawSql(): string
+    {
+        return parent::toRawSql();
     }
 
     /**

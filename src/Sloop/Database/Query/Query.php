@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Sloop\Database\Query;
 
+use InvalidArgumentException;
+use LogicException;
 use RuntimeException;
 use Sloop\Database\ConnectionRoute;
 use Sloop\Database\Exception\DatabaseConfigException;
 use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\DatabaseException;
 use Sloop\Database\Result;
+use UnexpectedValueException;
 
 /**
  * A statement under construction, and what every statement can do once built.
@@ -45,6 +48,8 @@ abstract class Query
      * Write this statement as SQL together with the values its placeholders need.
      *
      * @return CompiledSql
+     * @throws LogicException           When the statement is refused: a Select when no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these; an Insert when no row was given; an Update when there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term; a Delete when a group of conditions was left open, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws InvalidArgumentException When an identifier is malformed, an aggregate in a Select, an Update or a Delete carries DISTINCT, a sort order or a separator it does not take, or a column an Insert overwrites is not being written
      */
     abstract public function compile(): CompiledSql;
 
@@ -57,6 +62,12 @@ abstract class Query
      * the shapes it produces.
      *
      * @return Result|int|string
+     * @throws LogicException              When the statement is refused: a Select when no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these; an Insert when no row was given; an Update when there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or the connection is in strict mode and nothing narrows the statement; a Delete when a group of conditions was left open, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or the connection is in strict mode and nothing narrows the statement
+     * @throws InvalidArgumentException    When an identifier is malformed, an aggregate in a Select, an Update or a Delete carries DISTINCT, a sort order or a separator it does not take, or a column an Insert overwrites is not being written
+     * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException When the connection cannot be obtained
+     * @throws DatabaseException           When the statement fails, or a persistent connection carries a residual transaction that cannot be rolled back
+     * @throws UnexpectedValueException    When the driver returns, to a Select, a value outside the types it contracts to
      */
     abstract public function execute(): Result|int|string;
 
@@ -64,21 +75,19 @@ abstract class Query
      * The SQL of this statement, with the placeholders left in place.
      *
      * @return string
+     * @throws LogicException           When the statement is refused: a Select when no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these; an Insert when no row was given; an Update when there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term; a Delete when a group of conditions was left open, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws InvalidArgumentException When an identifier is malformed, an aggregate in a Select, an Update or a Delete carries DISTINCT, a sort order or a separator it does not take, or a column an Insert overwrites is not being written
      */
-    public function toSql(): string
-    {
-        return $this->compile()->sql;
-    }
+    abstract public function toSql(): string;
 
     /**
      * The values for the placeholders of this statement, in placeholder order.
      *
      * @return list<scalar|null>
+     * @throws LogicException           When the statement is refused: a Select when no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these; an Insert when no row was given; an Update when there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term; a Delete when a group of conditions was left open, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws InvalidArgumentException When an identifier is malformed, an aggregate in a Select, an Update or a Delete carries DISTINCT, a sort order or a separator it does not take, or a column an Insert overwrites is not being written
      */
-    public function toBindings(): array
-    {
-        return $this->compile()->bindings;
-    }
+    abstract public function toBindings(): array;
 
     /**
      * The SQL with the values written into it, for reading rather than running.
@@ -103,6 +112,8 @@ abstract class Query
      * the same lookup again and throws over the error being handled.
      *
      * @return string
+     * @throws LogicException              When the statement is refused: a Select when no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these; an Insert when no row was given; an Update when there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term; a Delete when a group of conditions was left open, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws InvalidArgumentException    When an identifier is malformed, an aggregate in a Select, an Update or a Delete carries DISTINCT, a sort order or a separator it does not take, or a column an Insert overwrites is not being written
      * @throws RuntimeException            When the driver declines to quote a string
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
