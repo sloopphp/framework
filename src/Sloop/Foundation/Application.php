@@ -499,8 +499,8 @@ final class Application implements RequestHandlerInterface
      * @param  Container               $container    DI container
      * @param  string                  $factoryClass Factory class name
      * @return ChannelFactoryInterface
-     * @throws LogConfigException      If the class cannot be resolved or does not implement the interface
-     * @throws ContainerException      If the factory cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
+     * @throws LogConfigException      If the class is not known to the container or does not implement the interface
+     * @throws ContainerException      If the container knows the factory but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function resolveChannelFactory(Container $container, string $factoryClass): ChannelFactoryInterface
     {
@@ -521,7 +521,7 @@ final class Application implements RequestHandlerInterface
     /**
      * Create the ConnectionManager from configuration.
      *
-     * @param  Container          $container Container used to resolve the ConnectionFactory / ReplicaSelectorRegistry / DeadReplicaCache bindings
+     * @param  Container          $container Container used to resolve the ConnectionFactory / ReplicaSelectorRegistry / DeadReplicaCache / LogManager bindings
      * @return ConnectionManager
      * @throws \LogicException    If any required binding does not implement its declared interface
      * @throws LogConfigException If the configuration of the database log channel is invalid
