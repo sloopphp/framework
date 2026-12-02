@@ -324,35 +324,35 @@ final class ContainerTest extends TestCase
                 static function (Container $c): void {
                 },
                 ClassWithNullableBrokenDependency::class,
-                'Entry not found: ' . SimpleInterface::class,
+                'Cannot resolve ' . ClassWithInterfaceDependency::class . ': Entry not found: ' . SimpleInterface::class,
             ],
             'the dependency is bound to a class that does not exist' => [
                 static function (Container $c): void {
                     $c->bind(SimpleClass::class, 'Nonexistent\\Concrete');
                 },
                 ClassWithNullableDependency::class,
-                'Entry not found: Nonexistent\\Concrete',
+                'Cannot resolve ' . SimpleClass::class . ': Entry not found: Nonexistent\\Concrete',
             ],
             'the closure binding of the dependency asks for a missing entry' => [
                 static function (Container $c): void {
                     $c->bind(SimpleClass::class, static fn (Container $c): mixed => $c->get('Nonexistent\\Class'));
                 },
                 ClassWithNullableDependency::class,
-                'Entry not found: Nonexistent\\Class',
+                'Cannot resolve ' . SimpleClass::class . ': Entry not found: Nonexistent\\Class',
             ],
             'the interface is bound to a class whose dependency is missing' => [
                 static function (Container $c): void {
                     $c->bind(SimpleInterface::class, ImplementationWithMissingDependency::class);
                 },
                 ClassWithNullableInterfaceDependency::class,
-                'Entry is not instantiable: ' . AbstractService::class,
+                'Cannot resolve ' . SimpleInterface::class . ': Entry is not instantiable: ' . AbstractService::class,
             ],
             'the dependency is a singleton whose dependency is missing' => [
                 static function (Container $c): void {
                     $c->singleton(ClassWithInterfaceDependency::class, ClassWithInterfaceDependency::class);
                 },
                 ClassWithNullableBrokenDependency::class,
-                'Entry not found: ' . SimpleInterface::class,
+                'Cannot resolve ' . ClassWithInterfaceDependency::class . ': Entry not found: ' . SimpleInterface::class,
             ],
         ];
     }
@@ -367,11 +367,10 @@ final class ContainerTest extends TestCase
         $setup($this->container);
 
         $e = $this->assertThrows(
-            EntryNotFoundException::class,
+            ContainerException::class,
             fn () => $this->container->get($className),
         );
 
-        $this->assertSame(EntryNotFoundException::class, $e::class);
         $this->assertSame($message, $e->getMessage());
     }
 
@@ -381,14 +380,6 @@ final class ContainerTest extends TestCase
         $this->expectExceptionMessageIsOrContains('Cannot resolve parameter $value in ' . ClassWithUnionType::class . '::__construct().');
 
         $this->container->get(ClassWithUnionType::class);
-    }
-
-    public function testAutowireThrowsForUnboundInterfaceDependency(): void
-    {
-        $this->expectException(EntryNotFoundException::class);
-        $this->expectExceptionMessageIsOrContains('Entry not found: ' . SimpleInterface::class);
-
-        $this->container->get(ClassWithInterfaceDependency::class);
     }
 
     public function testAutowireClassWithNoConstructor(): void
@@ -416,6 +407,150 @@ final class ContainerTest extends TestCase
         $this->expectExceptionMessageIsOrContains('Entry is not instantiable: ' . AbstractService::class);
 
         $this->container->get(AbstractService::class);
+    }
+
+    public function testGetThrowsForUnboundInterface(): void
+    {
+        $this->assertFalse($this->container->has(SimpleInterface::class));
+
+        $this->expectException(EntryNotFoundException::class);
+        $this->expectExceptionMessageIsOrContains('Entry not found: ' . SimpleInterface::class);
+
+        $this->container->get(SimpleInterface::class);
+    }
+
+    /**
+     * @return array<string, array{Closure(Container): void, string, string, class-string<\Throwable>, string}>
+     */
+    public static function knownEntryThatCannotBeResolvedProvider(): array
+    {
+        return [
+            'a dependency is an unbound interface' => [
+                static function (Container $c): void {
+                },
+                ClassWithInterfaceDependency::class,
+                ClassWithInterfaceDependency::class,
+                EntryNotFoundException::class,
+                'Entry not found: ' . SimpleInterface::class,
+            ],
+            'a dependency is an abstract class' => [
+                static function (Container $c): void {
+                },
+                ImplementationWithMissingDependency::class,
+                ImplementationWithMissingDependency::class,
+                EntryNotFoundException::class,
+                'Entry is not instantiable: ' . AbstractService::class,
+            ],
+            'a dependency further down is missing' => [
+                static function (Container $c): void {
+                },
+                ClassWithBrokenDependency::class,
+                ClassWithInterfaceDependency::class,
+                EntryNotFoundException::class,
+                'Entry not found: ' . SimpleInterface::class,
+            ],
+            'it is bound to a class that does not exist' => [
+                static function (Container $c): void {
+                    $c->bind(SimpleInterface::class, 'Nonexistent\\Concrete');
+                },
+                SimpleInterface::class,
+                SimpleInterface::class,
+                EntryNotFoundException::class,
+                'Entry not found: Nonexistent\\Concrete',
+            ],
+            'it is a singleton whose dependency is missing' => [
+                static function (Container $c): void {
+                    $c->singleton('service', ClassWithInterfaceDependency::class);
+                },
+                'service',
+                'service',
+                EntryNotFoundException::class,
+                'Entry not found: ' . SimpleInterface::class,
+            ],
+            'its closure asks for an unknown entry' => [
+                static function (Container $c): void {
+                    $c->bind('service', static fn (Container $c): mixed => $c->get('unknown'));
+                },
+                'service',
+                'service',
+                EntryNotFoundException::class,
+                'Entry not found: unknown',
+            ],
+            'its constructor asks the container for an unknown entry' => [
+                static function (Container $c): void {
+                    $c->instance(Container::class, $c);
+                },
+                ClassAskingTheContainer::class,
+                ClassAskingTheContainer::class,
+                EntryNotFoundException::class,
+                'Entry not found: unknown',
+            ],
+            'its closure throws the not-found exception of another container' => [
+                static function (Container $c): void {
+                    $c->bind('service', static fn (): never => throw new ForeignNotFoundException('no such service'));
+                },
+                'service',
+                'service',
+                ForeignNotFoundException::class,
+                'no such service',
+            ],
+            'its constructor throws the not-found exception of another container' => [
+                static function (Container $c): void {
+                },
+                ClassWhoseConstructorThrowsForeignNotFound::class,
+                ClassWhoseConstructorThrowsForeignNotFound::class,
+                ForeignNotFoundException::class,
+                'no such service',
+            ],
+        ];
+    }
+
+    /**
+     * @param Closure(Container): void $setup
+     * @param class-string<\Throwable> $cause
+     */
+    #[DataProvider('knownEntryThatCannotBeResolvedProvider')]
+    public function testAnEntryHasReportsNeverEndsInANotFoundException(Closure $setup, string $id, string $unresolved, string $cause, string $causeMessage): void
+    {
+        $setup($this->container);
+        $this->assertTrue($this->container->has($id));
+
+        $e = $this->assertThrows(\Throwable::class, fn () => $this->container->get($id));
+
+        $this->assertNotInstanceOf(NotFoundExceptionInterface::class, $e);
+        $this->assertSame(ContainerException::class, $e::class);
+        $this->assertSame('Cannot resolve ' . $unresolved . ': ' . $causeMessage, $e->getMessage());
+        $this->assertSame(0, $e->getCode());
+
+        $previous = $e->getPrevious();
+        $this->assertNotNull($previous);
+        $this->assertSame($cause, $previous::class);
+        $this->assertSame($causeMessage, $previous->getMessage());
+    }
+
+    public function testAClosureCanFallBackWhenAnOptionalEntryIsUnknown(): void
+    {
+        $this->container->bind('service', static function (Container $c): mixed {
+            try {
+                return $c->get('unknown');
+            } catch (NotFoundExceptionInterface) {
+                return 'fallback';
+            }
+        });
+
+        $this->assertSame('fallback', $this->container->get('service'));
+    }
+
+    public function testAnEntryResolvesOnceItsMissingDependencyIsBound(): void
+    {
+        $this->assertThrows(
+            ContainerException::class,
+            fn () => $this->container->get(ClassWithInterfaceDependency::class),
+        );
+
+        $this->container->bind(SimpleInterface::class, SimpleClass::class);
+
+        $this->assertInstanceOf(ClassWithInterfaceDependency::class, $this->container->get(ClassWithInterfaceDependency::class));
     }
 
     public function testGetThrowsForCircularDependency(): void
@@ -587,6 +722,34 @@ readonly class ClassWithNullableBrokenDependency
     public function __construct(
         public ?ClassWithInterfaceDependency $dependency = null,
     ) {
+    }
+}
+
+readonly class ClassWithBrokenDependency
+{
+    public function __construct(
+        public ClassWithInterfaceDependency $dependency,
+    ) {
+    }
+}
+
+class ClassAskingTheContainer
+{
+    public function __construct(Container $container)
+    {
+        $container->get('unknown');
+    }
+}
+
+class ForeignNotFoundException extends \RuntimeException implements NotFoundExceptionInterface
+{
+}
+
+class ClassWhoseConstructorThrowsForeignNotFound
+{
+    public function __construct()
+    {
+        throw new ForeignNotFoundException('no such service');
     }
 }
 

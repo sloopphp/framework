@@ -20,7 +20,7 @@ use Sloop\Clock\SystemClock;
 use Sloop\Config\Config;
 use Sloop\Config\InvalidConfigException;
 use Sloop\Container\Container;
-use Sloop\Container\EntryNotFoundException;
+use Sloop\Container\ContainerException;
 use Sloop\Database\Config\ValidatedConfig;
 use Sloop\Database\Connection;
 use Sloop\Database\ConnectionManager;
@@ -831,8 +831,10 @@ final class ApplicationTest extends TestCase
         $this->assertInstanceOf(LogManager::class, $manager);
 
         // The class in the config is right; the binding it needs is missing.
-        $this->expectException(EntryNotFoundException::class);
-        $this->expectExceptionMessageIsOrContains(UnboundDependency::class);
+        $this->expectException(ContainerException::class);
+        $this->expectExceptionMessageIsOrContains(
+            'Cannot resolve ' . ChannelFactoryWithUnboundDependency::class . ': Entry not found: ' . UnboundDependency::class,
+        );
 
         $manager->channel('bad');
     }
@@ -1049,8 +1051,11 @@ final class ApplicationTest extends TestCase
         // The class in the config is right; the binding it needs is missing.
         $this->assertSame(500, $response->getStatusCode());
         $exception = $handler->getRecords()[0]->context['exception'] ?? null;
-        $this->assertInstanceOf(EntryNotFoundException::class, $exception);
-        $this->assertStringContainsString(UnboundDependency::class, $exception->getMessage());
+        $this->assertInstanceOf(ContainerException::class, $exception);
+        $this->assertSame(
+            'Cannot resolve ' . MiddlewareWithUnboundDependency::class . ': Entry not found: ' . UnboundDependency::class,
+            $exception->getMessage(),
+        );
     }
 
     public function testAMissingActionMethodIsALogicException(): void
