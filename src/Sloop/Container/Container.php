@@ -142,8 +142,8 @@ final class Container implements ContainerInterface
      *
      * @param  string                 $id Identifier of the binding
      * @return mixed
-     * @throws EntryNotFoundException If the concrete class cannot be found or is not instantiable, or the closure asks for an unknown entry
-     * @throws ContainerException     If an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
+     * @throws EntryNotFoundException If the concrete class does not exist or is not instantiable, a parameter of its constructor without a default value has a type the container cannot provide, or the closure asks for an unknown entry
+     * @throws ContainerException     If a circular dependency is detected, a constructor parameter cannot be resolved, or resolving a dependency or an entry the closure asks for fails
      */
     private function resolveBinding(string $id): mixed
     {

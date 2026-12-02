@@ -433,7 +433,9 @@ final class Application implements RequestHandlerInterface
      * @param  Container          $container Container holding the LogManager singleton
      * @return ExceptionHandler
      * @throws \LogicException    When the LogManager binding resolves to an unexpected type
-     * @throws ContainerException When the LogManager binding cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
+     * @throws LogConfigException When the configuration of the default log channel is invalid
+     * @throws \RuntimeException  When the default log channel is a custom one and the LogManager has no factory resolver
+     * @throws ContainerException When the LogManager binding, or the factory of a custom default log channel, cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function createExceptionHandler(Container $container): ExceptionHandler
     {
@@ -519,9 +521,12 @@ final class Application implements RequestHandlerInterface
     /**
      * Create the ConnectionManager from configuration.
      *
-     * @param  Container         $container Container used to resolve the ConnectionFactory / ReplicaSelectorRegistry / DeadReplicaCache bindings
+     * @param  Container          $container Container used to resolve the ConnectionFactory / ReplicaSelectorRegistry / DeadReplicaCache bindings
      * @return ConnectionManager
-     * @throws \LogicException   If any required binding does not implement its declared interface
+     * @throws \LogicException    If any required binding does not implement its declared interface
+     * @throws LogConfigException If the configuration of the database log channel is invalid
+     * @throws \RuntimeException  If the database log channel is a custom one and the LogManager has no factory resolver
+     * @throws ContainerException If a required binding, or the factory of a custom database log channel, cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function createConnectionManager(Container $container): ConnectionManager
     {
@@ -1217,7 +1222,8 @@ final class Application implements RequestHandlerInterface
      * container, as for a custom log factory.
      *
      * @return MiddlewareDispatcher
-     * @throws InvalidConfigException If an entry of config/middleware.php cannot be resolved or does not implement MiddlewareInterface
+     * @throws InvalidConfigException If an entry of config/middleware.php is not known to the container or does not implement MiddlewareInterface
+     * @throws ContainerException     If the container knows a middleware but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function buildMiddlewareDispatcher(): MiddlewareDispatcher
     {
@@ -1249,10 +1255,12 @@ final class Application implements RequestHandlerInterface
      * Wraps the given final handler with the middleware stack declared on
      * the route via `Route::middleware()` or group middleware.
      *
-     * @param  Route                $route        Matched route
-     * @param  RouteRequestHandler  $finalHandler Handler that invokes the controller
+     * @param  Route                  $route        Matched route
+     * @param  RouteRequestHandler    $finalHandler Handler that invokes the controller
      * @return MiddlewareDispatcher
-     * @throws \LogicException      If a middleware class does not implement MiddlewareInterface
+     * @throws \LogicException        If a middleware class does not implement MiddlewareInterface
+     * @throws EntryNotFoundException If a middleware class is neither registered in the container nor instantiable
+     * @throws ContainerException     If the container knows a middleware but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function buildRouteMiddlewareDispatcher(Route $route, RouteRequestHandler $finalHandler): MiddlewareDispatcher
     {
