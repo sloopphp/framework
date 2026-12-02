@@ -6,6 +6,7 @@ namespace Sloop\Database\Query;
 
 use InvalidArgumentException;
 use LogicException;
+use RuntimeException;
 use Sloop\Database\Connection;
 use Sloop\Database\ConnectionRoute;
 use Sloop\Database\Exception\DatabaseConfigException;
@@ -174,6 +175,50 @@ final class Insert extends Builder
     }
 
     /**
+     * The SQL of this statement, with the placeholders left in place.
+     *
+     * @return string
+     * @throws LogicException           When no row was given
+     * @throws InvalidArgumentException When an identifier is malformed or a column to overwrite is not being written
+     */
+    public function toSql(): string
+    {
+        return $this->compile()->sql;
+    }
+
+    /**
+     * The values for the placeholders of this statement, in placeholder order.
+     *
+     * @return list<scalar|null>
+     * @throws LogicException           When no row was given
+     * @throws InvalidArgumentException When an identifier is malformed or a column to overwrite is not being written
+     */
+    public function toBindings(): array
+    {
+        return $this->compile()->bindings;
+    }
+
+    /**
+     * The SQL with the values written into it, for reading rather than running.
+     *
+     * Query::toRawSql() describes how the values are written in and why
+     * this opens a connection; this declaration lists what this statement
+     * refuses.
+     *
+     * @return string
+     * @throws LogicException              When no row was given
+     * @throws InvalidArgumentException    When an identifier is malformed or a column to overwrite is not being written
+     * @throws RuntimeException            When the driver declines to quote a string
+     * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException When the connection cannot be obtained
+     * @throws DatabaseException           When a persistent connection carries a residual transaction that cannot be rolled back
+     */
+    public function toRawSql(): string
+    {
+        return parent::toRawSql();
+    }
+
+    /**
      * Run this statement and return the id the server gave the first row.
      *
      * What comes back is the connection's LAST_INSERT_ID(), which for a
@@ -203,7 +248,7 @@ final class Insert extends Builder
      * @throws InvalidArgumentException    When an identifier is malformed or a column to overwrite is not being written
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
-     * @throws DatabaseException           When the statement fails, or a persistent connection carries a residual transaction that cannot be rolled back
+     * @throws DatabaseException           When the statement fails, the server version cannot be read for upsert(), or a persistent connection carries a residual transaction that cannot be rolled back
      */
     public function execute(): int|string
     {

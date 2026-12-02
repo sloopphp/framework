@@ -89,6 +89,13 @@ final class InsertTest extends TestCase
         $this->assertSame(['alice', 10], $insert->toBindings());
     }
 
+    public function testRawSqlWritesTheValuesInPlaceOfThePlaceholders(): void
+    {
+        $insert = $this->insert()->set(['name' => 'alice', 'score' => 10]);
+
+        $this->assertSame('INSERT INTO `users` (`name`, `score`) VALUES (\'alice\', \'10\')', $insert->toRawSql());
+    }
+
     public function testEachCallToSetAddsARowRatherThanMergingIntoTheLast(): void
     {
         $insert = $this->insert()->set(['name' => 'alice', 'score' => 10])->set(['name' => 'bob', 'score' => 20]);

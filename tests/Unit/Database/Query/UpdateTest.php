@@ -72,6 +72,13 @@ final class UpdateTest extends TestCase
         $this->assertSame(['active', 0], $update->toBindings());
     }
 
+    public function testRawSqlWritesTheValuesInPlaceOfThePlaceholders(): void
+    {
+        $update = $this->update()->set(['status' => 'active'])->where('id', 1);
+
+        $this->assertSame('UPDATE `users` SET `status` = \'active\' WHERE `id` = \'1\'', $update->toRawSql());
+    }
+
     public function testConditionsFollowTheAssignmentsInPlaceholderOrder(): void
     {
         $update = $this->update()->set(['status' => 'active'])->where('id', '>', 1);
