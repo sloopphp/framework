@@ -77,8 +77,8 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @throws LogicException           If the controller cannot be resolved as an object, the action method cannot be reflected, the entry registered as the clock is not one, a parameter of the action or of a ValidatedRequest's rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, a ValidatedRequest subclass the action takes is declared wrongly (see ValidatedRequest), or the parsed body is not an array
      * @throws UnexpectedValueException If a sanitizer closure or a closure given to using() of a ValidatedRequest rule returns the wrong type
      * @throws InvalidArgumentException If the Validator refuses the rules of a ValidatedRequest subclass, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
-     * @throws EntryNotFoundException   If the controller or a typed dependency cannot be resolved by the container
-     * @throws ContainerException       If a circular dependency is detected during resolution
+     * @throws EntryNotFoundException   If the controller, or the class type of a parameter of the action or of a ValidatedRequest's rules(), is neither registered in the container nor an instantiable class
+     * @throws ContainerException       If the container knows the controller, such a class type or the clock but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      * @throws ReflectionException      If the rules() of a ValidatedRequest subclass, or a constructor or binding closure the container calls, throws one, which propagates unwrapped
      */
     public function handle(ServerRequestInterface $request): ResponseInterface
@@ -122,8 +122,8 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @throws LogicException                      If the action method cannot be reflected, the entry registered as the clock is not one, a parameter of the action or of a ValidatedRequest's rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, a ValidatedRequest subclass is declared wrongly (see ValidatedRequest), or the parsed body is not an array
      * @throws UnexpectedValueException            If a sanitizer closure or a closure given to using() of a ValidatedRequest rule returns the wrong type
      * @throws InvalidArgumentException            If the Validator refuses the rules of a ValidatedRequest subclass, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
-     * @throws EntryNotFoundException              If a typed object dependency cannot be resolved by the container
-     * @throws ContainerException                  If a circular dependency is detected during dependency resolution
+     * @throws EntryNotFoundException              If the class type of a parameter of the action or of a ValidatedRequest's rules() is neither registered in the container nor an instantiable class
+     * @throws ContainerException                  If the container knows such a class type or the clock but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      * @throws ReflectionException                 If the rules() of a ValidatedRequest subclass, or a constructor or binding closure the container calls, throws one, which propagates unwrapped
      */
     private function buildActionArguments(string $className, string $method, Request $sloopRequest): array|ResponseInterface
@@ -186,8 +186,8 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @throws LogicException                     If the entry registered as the clock is not one, the subclass is declared wrongly (see ValidatedRequest), rules() asks for the Request, a ValidatedRequest or a ServerRequestInterface, a parameter of rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, or the parsed body is not an array
      * @throws UnexpectedValueException           If a sanitizer closure or a closure given to using() of a ValidatedRequest rule returns the wrong type
      * @throws RuntimeException                   If validation fails the way Validator::validate() describes (PCRE, a file's stream, ICU, a message pattern)
-     * @throws EntryNotFoundException             If an object rules() asks for cannot be resolved by the container
-     * @throws ContainerException                 If a circular dependency is detected during resolution
+     * @throws EntryNotFoundException             If a class type rules() asks for is neither registered in the container nor an instantiable class
+     * @throws ContainerException                 If the container knows a class type rules() asks for or the clock but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      * @throws ReflectionException                If its rules(), or a constructor or binding closure the container calls, throws one, which propagates unwrapped (reflecting the subclass does not fail: validatedRequestClass() passes only classes that exist; and $request is created from that class, so invokeArgs() accepts it)
      * @throws InvalidArgumentException           If the Validator refuses the rules, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
      */
@@ -282,9 +282,8 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * The clock registered in the container, or null for the Validator's own system clock.
      *
      * @return ClockInterface|null
-     * @throws LogicException         If the entry registered as the clock is not a ClockInterface
-     * @throws EntryNotFoundException If the registered clock cannot be resolved
-     * @throws ContainerException     If a circular dependency is detected during resolution
+     * @throws LogicException      If the entry registered as the clock is not a ClockInterface
+     * @throws ContainerException  If the registered clock cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function clock(): ?ClockInterface
     {
@@ -358,8 +357,8 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @param  Request                $sloopRequest Sloop request wrapping the current PSR-7 request
      * @return mixed                  Resolved argument value
      * @throws LogicException         If the parameter is not of a class type and declares neither a default nor a type that allows null
-     * @throws EntryNotFoundException If a typed object parameter cannot be resolved by the container
-     * @throws ContainerException     If a circular dependency is detected during resolution
+     * @throws EntryNotFoundException If the parameter's class type is neither registered in the container nor an instantiable class
+     * @throws ContainerException     If the container knows the parameter's class type but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function resolveParameter(ReflectionParameter $parameter, Request $sloopRequest): mixed
     {

@@ -210,8 +210,7 @@ final class Application implements RequestHandlerInterface
      * @param  ServerRequestInterface $request PSR-7 server request
      * @return ResponseInterface
      * @throws \LogicException        When the entry registered as the response formatter is not one while building an error response
-     * @throws EntryNotFoundException When the response formatter cannot be resolved by the container while building an error response
-     * @throws ContainerException     When resolving the response formatter detects a circular dependency while building an error response
+     * @throws ContainerException     When the response formatter cannot be resolved while building an error response: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
@@ -246,8 +245,8 @@ final class Application implements RequestHandlerInterface
      * @throws \LogicException           When the response formatter or a route middleware does not have the expected type, the controller cannot be resolved as an object, the action method cannot be reflected, the entry registered as the clock is not one, a parameter of the action or of a ValidatedRequest's rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, a ValidatedRequest subclass the action takes is declared wrongly (see \Sloop\Http\Request\ValidatedRequest), or the parsed body is not an array
      * @throws \UnexpectedValueException When a sanitizer closure or a closure given to using() of a ValidatedRequest rule returns the wrong type
      * @throws \InvalidArgumentException When the Validator refuses the rules of a ValidatedRequest subclass, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
-     * @throws EntryNotFoundException    When the response formatter, the controller, a route middleware or a typed dependency cannot be resolved by the container
-     * @throws ContainerException        When dependency resolution detects a circular dependency
+     * @throws EntryNotFoundException    When the controller, a route middleware, or the class type of a parameter of the action or of a ValidatedRequest's rules() is neither registered in the container nor an instantiable class
+     * @throws ContainerException        When the container knows one of those, the response formatter or the clock but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      * @throws \ReflectionException      When the rules() of a ValidatedRequest subclass, or a constructor or binding closure the container calls, throws one, which propagates unwrapped
      */
     private function dispatchRoute(ServerRequestInterface $request): ResponseInterface
@@ -290,8 +289,7 @@ final class Application implements RequestHandlerInterface
      * @param  ServerRequestInterface|null $serverRequest PSR-7 server request (null = create from globals)
      * @return ResponseInterface
      * @throws \LogicException             When the entry registered as the response formatter is not one while building an error response
-     * @throws EntryNotFoundException      When the response formatter cannot be resolved by the container while building an error response
-     * @throws ContainerException          When resolving the response formatter detects a circular dependency while building an error response
+     * @throws ContainerException          When the response formatter cannot be resolved while building an error response: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     public function run(?ServerRequestInterface $serverRequest = null): ResponseInterface
     {
@@ -358,11 +356,10 @@ final class Application implements RequestHandlerInterface
      * QueryException, whose message embeds the failed SQL) are reduced to a
      * generic message so internals never reach the response body.
      *
-     * @param  \Throwable             $e Uncaught exception propagated past all middleware
+     * @param  \Throwable         $e Uncaught exception propagated past all middleware
      * @return ResponseInterface
-     * @throws \LogicException        When the entry registered as the response formatter is not one
-     * @throws EntryNotFoundException When the response formatter cannot be resolved by the container
-     * @throws ContainerException     When resolving the response formatter detects a circular dependency
+     * @throws \LogicException    When the entry registered as the response formatter is not one
+     * @throws ContainerException When the response formatter cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function renderException(\Throwable $e): ResponseInterface
     {
@@ -433,11 +430,12 @@ final class Application implements RequestHandlerInterface
     /**
      * Create the ExceptionHandler wired to the default log channel.
      *
-     * @param  Container              $container Container holding the LogManager singleton
+     * @param  Container          $container Container holding the LogManager singleton
      * @return ExceptionHandler
-     * @throws \LogicException        When the LogManager binding resolves to an unexpected type
-     * @throws EntryNotFoundException When the LogManager binding cannot be resolved
-     * @throws ContainerException     When dependency resolution detects a circular dependency
+     * @throws \LogicException    When the LogManager binding resolves to an unexpected type
+     * @throws LogConfigException When the configuration of the default log channel is invalid
+     * @throws \RuntimeException  When the default log channel is a custom one and the LogManager has no factory resolver
+     * @throws ContainerException When the LogManager binding, or the factory of a custom default log channel, cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function createExceptionHandler(Container $container): ExceptionHandler
     {
@@ -501,9 +499,8 @@ final class Application implements RequestHandlerInterface
      * @param  Container               $container    DI container
      * @param  string                  $factoryClass Factory class name
      * @return ChannelFactoryInterface
-     * @throws LogConfigException      If the class cannot be resolved or does not implement the interface
-     * @throws EntryNotFoundException  If a dependency of the factory cannot be found
-     * @throws ContainerException      If resolving the factory's dependencies fails otherwise
+     * @throws LogConfigException      If the class is not known to the container or does not implement the interface
+     * @throws ContainerException      If the container knows the factory but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function resolveChannelFactory(Container $container, string $factoryClass): ChannelFactoryInterface
     {
@@ -524,9 +521,12 @@ final class Application implements RequestHandlerInterface
     /**
      * Create the ConnectionManager from configuration.
      *
-     * @param  Container         $container Container used to resolve the ConnectionFactory / ReplicaSelectorRegistry / DeadReplicaCache bindings
+     * @param  Container          $container Container used to resolve the ConnectionFactory / ReplicaSelectorRegistry / DeadReplicaCache / LogManager bindings
      * @return ConnectionManager
-     * @throws \LogicException   If any required binding does not implement its declared interface
+     * @throws \LogicException    If any required binding does not implement its declared interface
+     * @throws LogConfigException If the configuration of the database log channel is invalid
+     * @throws \RuntimeException  If the database log channel is a custom one and the LogManager has no factory resolver
+     * @throws ContainerException If a required binding, or the factory of a custom database log channel, cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function createConnectionManager(Container $container): ConnectionManager
     {
@@ -1222,7 +1222,8 @@ final class Application implements RequestHandlerInterface
      * container, as for a custom log factory.
      *
      * @return MiddlewareDispatcher
-     * @throws InvalidConfigException If an entry of config/middleware.php cannot be resolved or does not implement MiddlewareInterface
+     * @throws InvalidConfigException If an entry of config/middleware.php is not known to the container or does not implement MiddlewareInterface
+     * @throws ContainerException     If the container knows a middleware but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function buildMiddlewareDispatcher(): MiddlewareDispatcher
     {
@@ -1254,10 +1255,12 @@ final class Application implements RequestHandlerInterface
      * Wraps the given final handler with the middleware stack declared on
      * the route via `Route::middleware()` or group middleware.
      *
-     * @param  Route                $route        Matched route
-     * @param  RouteRequestHandler  $finalHandler Handler that invokes the controller
+     * @param  Route                  $route        Matched route
+     * @param  RouteRequestHandler    $finalHandler Handler that invokes the controller
      * @return MiddlewareDispatcher
-     * @throws \LogicException      If a middleware class does not implement MiddlewareInterface
+     * @throws \LogicException        If a middleware class does not implement MiddlewareInterface
+     * @throws EntryNotFoundException If a middleware class is neither registered in the container nor instantiable
+     * @throws ContainerException     If the container knows a middleware but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function buildRouteMiddlewareDispatcher(Route $route, RouteRequestHandler $finalHandler): MiddlewareDispatcher
     {
@@ -1280,8 +1283,7 @@ final class Application implements RequestHandlerInterface
      *
      * @return ResponseFormatterInterface
      * @throws \LogicException            When the entry registered as ResponseFormatterInterface is not one
-     * @throws EntryNotFoundException     When the formatter cannot be resolved by the container
-     * @throws ContainerException         When dependency resolution detects a circular dependency
+     * @throws ContainerException         When the formatter cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function resolveFormatter(): ResponseFormatterInterface
     {
@@ -1307,8 +1309,7 @@ final class Application implements RequestHandlerInterface
      * @return ServerRequestInterface|ResponseInterface The request, or a 400 when the URI or a header value the client sent cannot be parsed
      * @throws \InvalidArgumentException                When an uploaded file carries an error code PHP does not define
      * @throws \LogicException                          When the entry registered as the response formatter is not one while building the 400
-     * @throws EntryNotFoundException                   When the response formatter cannot be resolved by the container while building the 400
-     * @throws ContainerException                       When resolving the response formatter detects a circular dependency while building the 400
+     * @throws ContainerException                       When the response formatter cannot be resolved while building the 400: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function createServerRequestFromGlobals(): ServerRequestInterface|ResponseInterface
     {

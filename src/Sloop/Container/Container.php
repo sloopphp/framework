@@ -6,6 +6,7 @@ namespace Sloop\Container;
 
 use Closure;
 use Psr\Container\ContainerInterface;
+use Psr\Container\NotFoundExceptionInterface;
 use ReflectionClass;
 use ReflectionNamedType;
 use ReflectionParameter;
@@ -84,10 +85,16 @@ final class Container implements ContainerInterface
      * Checks in order: registered instances, explicit bindings, then
      * falls back to auto-wiring via constructor reflection.
      *
+     * A not-found exception is kept for an identifier has() answers false to,
+     * as PSR-11 requires. One raised while a known entry is resolved, by a
+     * missing dependency or by the constructor or closure that builds it, is
+     * wrapped in a ContainerException whatever class it is. Any other
+     * exception from a constructor or a closure propagates unchanged.
+     *
      * @param  string                 $id Identifier of the entry to look for
      * @return mixed
-     * @throws EntryNotFoundException If the entry cannot be found or auto-wired
-     * @throws ContainerException     If a circular dependency is detected
+     * @throws EntryNotFoundException If nothing is registered for the identifier and it is not an instantiable class
+     * @throws ContainerException     If the entry is known but an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     public function get(string $id): mixed
     {
@@ -95,11 +102,15 @@ final class Container implements ContainerInterface
             return $this->instances[$id];
         }
 
-        if (isset($this->bindings[$id])) {
-            return $this->resolveBinding($id);
-        }
+        try {
+            return isset($this->bindings[$id]) ? $this->resolveBinding($id) : $this->autowire($id);
+        } catch (NotFoundExceptionInterface $e) {
+            if (!$this->has($id)) {
+                throw $e;
+            }
 
-        return $this->autowire($id);
+            throw new ContainerException('Cannot resolve ' . $id . ': ' . $e->getMessage(), 0, $e);
+        }
     }
 
     /**
@@ -107,8 +118,8 @@ final class Container implements ContainerInterface
      *
      * Returns true if the identifier has a registered instance, binding,
      * or is an instantiable class. Note that a true return does not guarantee
-     * get() will succeed — constructor dependency resolution may still throw
-     * ContainerException at resolve time (per PSR-11 §1.3.1).
+     * get() will succeed — resolving the entry may still throw, but not a
+     * NotFoundExceptionInterface, which PSR-11 keeps for an unknown identifier.
      *
      * @param  string $id Identifier of the entry to look for
      * @return bool
@@ -131,8 +142,8 @@ final class Container implements ContainerInterface
      *
      * @param  string                 $id Identifier of the binding
      * @return mixed
-     * @throws EntryNotFoundException If the concrete class cannot be found or is not instantiable
-     * @throws ContainerException     If resolution fails
+     * @throws EntryNotFoundException If the concrete class does not exist or is not instantiable, a parameter of its constructor without a default value has a type the container cannot provide, or the closure asks for an unknown entry
+     * @throws ContainerException     If a circular dependency is detected, a constructor parameter cannot be resolved, or resolving a dependency or an entry the closure asks for fails
      */
     private function resolveBinding(string $id): mixed
     {
@@ -157,14 +168,14 @@ final class Container implements ContainerInterface
     /**
      * Auto-wire a class by resolving its constructor dependencies.
      *
-     * An exception thrown by the constructor, or by a binding's closure that
-     * resolves one of its dependencies, propagates unchanged, a
-     * ReflectionException included.
+     * An exception thrown by the constructor propagates from here unchanged, a
+     * ReflectionException included. One from the closure of a dependency's
+     * binding has passed through get(), which wraps only a not-found one.
      *
      * @param  string                 $className Fully qualified class name
      * @return object
-     * @throws EntryNotFoundException If the class does not exist or is not instantiable, or a typed dependency cannot be resolved
-     * @throws ContainerException     If a circular dependency is detected or a constructor parameter cannot be resolved
+     * @throws EntryNotFoundException If the class does not exist or is not instantiable, or a parameter without a default value has a type the container cannot provide
+     * @throws ContainerException     If a circular dependency is detected, a constructor parameter cannot be resolved, or resolving a dependency fails
      */
     private function autowire(string $className): object
     {
@@ -212,8 +223,8 @@ final class Container implements ContainerInterface
      * @param  array<int, ReflectionParameter> $parameters Constructor parameters
      * @param  string                          $className  Class being resolved (for error messages)
      * @return array<int, mixed>
-     * @throws EntryNotFoundException          If a typed parameter cannot be resolved
-     * @throws ContainerException              If a parameter cannot be resolved
+     * @throws EntryNotFoundException          If a parameter without a default value has a type the container cannot provide
+     * @throws ContainerException              If a parameter that is not a single class type has no default value, or resolving a dependency fails
      */
     private function resolveParameters(array $parameters, string $className): array
     {
@@ -239,8 +250,8 @@ final class Container implements ContainerInterface
      * @param  ReflectionParameter    $param     Parameter to resolve
      * @param  string                 $className Class being resolved (for error messages)
      * @return mixed
-     * @throws EntryNotFoundException If the parameter has no default value and its type cannot be provided, or if resolving its type, or a dependency of it, finds an entry missing or not instantiable
-     * @throws ContainerException     If this parameter is not a single class type and has no default value, or if resolving its type, or a dependency of it, detects a circular dependency or meets such a parameter
+     * @throws EntryNotFoundException If the parameter has no default value and the container cannot provide its type
+     * @throws ContainerException     If the parameter is not a single class type and has no default value, or resolving a type the container can provide fails
      */
     private function resolveParameter(ReflectionParameter $param, string $className): mixed
     {
