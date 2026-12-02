@@ -355,7 +355,7 @@ final class CsrfMiddlewareTest extends TestCase
     public static function unsendableOriginProvider(): array
     {
         $host = ' must write its host as browsers send it: ASCII letters, digits and hyphens (punycode for an'
-            . ' international name), a dotted IPv4 address or a compressed IPv6 address.';
+            . ' international name), a dotted IPv4 address or a compressed IPv6 address in hexadecimal.';
 
         return [
             'international host'       => ['https://bücher.example', $host],
@@ -364,6 +364,12 @@ final class CsrfMiddlewareTest extends TestCase
             'hyphen at a label end'    => ['https://example-.org', $host],
             'uncompressed IPv6'        => ['http://[0:0::1]:8080', $host],
             'IPv6 with a stray letter' => ['http://[::1x]', $host],
+            'IPv4-mapped IPv6 with a dotted tail' => ['http://[::ffff:1.2.3.4]', $host],
+            'IPv4-mapped IPv6 with a dotted tail of zeros' => ['http://[::ffff:0.0.0.5]', $host],
+            'IPv4-compatible IPv6 with a dotted tail' => ['http://[::1.2.3.4]', $host],
+            'IPv4-translated IPv6 with a dotted tail' => ['http://[64:ff9b::1.2.3.4]', $host],
+            'IPv6 with a single zero group compressed' => ['http://[2001:db8::1:1:1:1:1]', $host],
+            'IPv6 with the second of two equal zero runs compressed' => ['http://[2001:db8:0:0:1::1]', $host],
             'IPv4 in brackets'         => ['http://[192.0.2.1]', $host],
             'unclosed bracket'         => ['http://[::1:8080', $host],
             'short IPv4'               => ['http://127.1', $host],
@@ -418,6 +424,17 @@ final class CsrfMiddlewareTest extends TestCase
             'label starting with a digit'   => ['https://1password.example', 'https://1password.example'],
             'IPv4'                          => ['http://192.0.2.1:8080', 'http://192.0.2.1:8080'],
             'IPv6'                          => ['http://[2001:db8::1]', 'http://[2001:db8::1]'],
+            'IPv4-mapped IPv6'              => ['http://[::ffff:102:304]:8080', 'http://[::ffff:102:304]:8080'],
+            'IPv4-mapped IPv6 in uppercase' => ['http://[::FFFF:A02:304]', 'http://[::ffff:a02:304]'],
+            'IPv4-mapped IPv6 with a zero group' => ['http://[::ffff:0:5]', 'http://[::ffff:0:5]'],
+            'IPv4-mapped IPv6 of all zeros' => ['http://[::ffff:0:0]', 'http://[::ffff:0:0]'],
+            'IPv4-compatible IPv6'          => ['http://[::102:304]', 'http://[::102:304]'],
+            'IPv4-translated IPv6'          => ['http://[64:ff9b::102:304]', 'http://[64:ff9b::102:304]'],
+            'ISATAP IPv6'                   => ['http://[::5efe:102:304]', 'http://[::5efe:102:304]'],
+            'IPv6 with a single zero group' => ['http://[2001:db8:0:1:1:1:1:1]', 'http://[2001:db8:0:1:1:1:1:1]'],
+            'IPv6 with two equal zero runs' => ['http://[2001:db8::1:0:0:1]', 'http://[2001:db8::1:0:0:1]'],
+            'IPv6 with a longer second zero run' => ['http://[2001:0:0:1::1]', 'http://[2001:0:0:1::1]'],
+            'IPv6 ending in zeros'          => ['http://[1::]', 'http://[1::]'],
             'trailing dot'                  => ['https://example.org.', 'https://example.org.'],
         ];
     }
@@ -427,6 +444,14 @@ final class CsrfMiddlewareTest extends TestCase
     {
         $response = new CsrfMiddleware(new ApiResponseFormatter(), null, [$trusted])
             ->process($this->request('POST', ['Sec-Fetch-Site' => 'cross-site', 'Origin' => $sent]), $this->handler());
+
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    public function testAcceptsAnIpv4MappedIpv6AddressAsTheOwnOrigin(): void
+    {
+        $response = new CsrfMiddleware(new ApiResponseFormatter(), 'http://[::ffff:102:304]:8080')
+            ->process($this->request('POST', ['Origin' => 'http://[::ffff:102:304]:8080']), $this->handler());
 
         $this->assertSame(200, $response->getStatusCode());
     }

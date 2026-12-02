@@ -46,7 +46,7 @@ final class Origin
         if (!self::isCanonicalHost($parsed['host'])) {
             throw new \InvalidArgumentException(
                 'The origin "' . $origin . '" must write its host as browsers send it: ASCII letters, digits and'
-                    . ' hyphens (punycode for an international name), a dotted IPv4 address or a compressed IPv6 address.',
+                    . ' hyphens (punycode for an international name), a dotted IPv4 address or a compressed IPv6 address in hexadecimal.',
             );
         }
 
@@ -113,7 +113,7 @@ final class Origin
             $address = substr($host, 1, -1);
             $packed  = str_ends_with($host, ']') ? inet_pton($address) : false;
 
-            return $packed !== false && \strlen($packed) === 16 && inet_ntop($packed) === $address;
+            return $packed !== false && \strlen($packed) === 16 && self::writeIpv6($packed) === $address;
         }
 
         // Browsers read a host whose last label is a number (decimal, or 0x and
@@ -125,5 +125,28 @@ final class Origin
         }
 
         return preg_match('/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.?$/D', $host) === 1;
+    }
+
+    /**
+     * Write an IPv6 address the way browsers do (the IPv6 serializer of the WHATWG URL Standard).
+     *
+     * inet_ntop() compresses zeros the same way but may write the last 32 bits
+     * of an address that embeds an IPv4 one as four decimal parts
+     * (::ffff:1.2.3.4), which browsers never do, so those are put back in
+     * hexadecimal.
+     *
+     * @param  string $packed Address as 16 bytes
+     * @return string
+     */
+    private static function writeIpv6(string $packed): string
+    {
+        $written = (string) inet_ntop($packed);
+        if (!str_contains($written, '.')) {
+            return $written;
+        }
+
+        return substr($written, 0, (int) strrpos($written, ':') + 1)
+            . dechex(\ord($packed[12]) << 8 | \ord($packed[13])) . ':'
+            . dechex(\ord($packed[14]) << 8 | \ord($packed[15]));
     }
 }

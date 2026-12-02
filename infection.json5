@@ -90,7 +90,11 @@
             // hexdec() always returns as an int; the cast only narrows the
             // int|float return type for the static analysis.
             "ignore": [
-                "Sloop\\Validation\\CharSetPattern::braced::146"
+                "Sloop\\Validation\\CharSetPattern::braced::146",
+                // Origin::writeIpv6 looks for a ":" in an IPv6 address, which
+                // always has one, so strrpos() never returns false there; the
+                // cast only narrows the int|false return type.
+                "Sloop\\Http\\Middleware\\Origin::writeIpv6::148"
             ]
         },
         "LogicalOr": {
@@ -126,7 +130,11 @@
                 // ShapeRule::childErrorPaths casts the key of $fields, which the
                 // constructor has already refused unless it is a string; the cast
                 // only tells PHPStan what the array-key type cannot.
-                "Sloop\\Validation\\ShapeRule::childErrorPaths"
+                "Sloop\\Validation\\ShapeRule::childErrorPaths",
+                // Origin::writeIpv6 is given 16 bytes, for which inet_ntop()
+                // never returns false; the cast only narrows the string|false
+                // return type.
+                "Sloop\\Http\\Middleware\\Origin::writeIpv6::143"
             ]
         },
         "IncrementInteger": {

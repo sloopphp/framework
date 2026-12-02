@@ -62,9 +62,9 @@ final readonly class CsrfMiddleware implements MiddlewareInterface
      *
      * Each origin is written as scheme://host or scheme://host:port the way
      * browsers send the Origin header: an ASCII host (punycode for an
-     * international name, four decimal parts for IPv4, compressed IPv6) and no
-     * default port. The application's own origin uses http or https; a trusted
-     * origin may use another scheme (capacitor://localhost).
+     * international name, four decimal parts for IPv4, compressed IPv6 in
+     * hexadecimal) and no default port. The application's own origin uses http
+     * or https; a trusted one may use another scheme (capacitor://localhost).
      *
      * @param  ResponseFormatterInterface $formatter      Formatter that builds the 403 response of a rejected request
      * @param  string|null                $origin         Origin of the application; null compares the host and port of the Host header instead
