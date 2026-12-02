@@ -90,11 +90,7 @@
             // hexdec() always returns as an int; the cast only narrows the
             // int|float return type for the static analysis.
             "ignore": [
-                "Sloop\\Validation\\CharSetPattern::braced::146",
-                // Origin::writeIpv6 looks for a ":" in an IPv6 address, which
-                // always has one, so strrpos() never returns false there; the
-                // cast only narrows the int|false return type.
-                "Sloop\\Http\\Middleware\\Origin::writeIpv6::148"
+                "Sloop\\Validation\\CharSetPattern::braced::146"
             ]
         },
         "LogicalOr": {
@@ -130,11 +126,7 @@
                 // ShapeRule::childErrorPaths casts the key of $fields, which the
                 // constructor has already refused unless it is a string; the cast
                 // only tells PHPStan what the array-key type cannot.
-                "Sloop\\Validation\\ShapeRule::childErrorPaths",
-                // Origin::writeIpv6 is given 16 bytes, for which inet_ntop()
-                // never returns false; the cast only narrows the string|false
-                // return type.
-                "Sloop\\Http\\Middleware\\Origin::writeIpv6::143"
+                "Sloop\\Validation\\ShapeRule::childErrorPaths"
             ]
         },
         "IncrementInteger": {
@@ -151,6 +143,10 @@
                 // hold a starter, and a run that passes 30 inside a pair is still over
                 // 30 once the pair is added.
                 "Sloop\\Validation\\CombiningRun::segmentHolds::267",
+                // Origin::writeIpv6 looks for the longest run of zero groups in an
+                // address of eight groups. Starting at nine only adds a search that
+                // never finds anything.
+                "Sloop\\Http\\Middleware\\Origin::writeIpv6::149",
                 // StringRule::email with dns: true looks up the MX record of the
                 // part after the last "@". A unit test cannot reach a DNS server
                 // reliably, so the domain extraction on this line is never
