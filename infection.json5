@@ -143,6 +143,10 @@
                 // hold a starter, and a run that passes 30 inside a pair is still over
                 // 30 once the pair is added.
                 "Sloop\\Validation\\CombiningRun::segmentHolds::267",
+                // Origin::writeIpv6 looks for the longest run of zero groups in an
+                // address of eight groups. Starting at nine only adds a search that
+                // never finds anything.
+                "Sloop\\Http\\Middleware\\Origin::writeIpv6::149",
                 // StringRule::email with dns: true looks up the MX record of the
                 // part after the last "@". A unit test cannot reach a DNS server
                 // reliably, so the domain extraction on this line is never

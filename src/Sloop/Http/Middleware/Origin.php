@@ -46,7 +46,7 @@ final class Origin
         if (!self::isCanonicalHost($parsed['host'])) {
             throw new \InvalidArgumentException(
                 'The origin "' . $origin . '" must write its host as browsers send it: ASCII letters, digits and'
-                    . ' hyphens (punycode for an international name), a dotted IPv4 address or a compressed IPv6 address.',
+                    . ' hyphens (punycode for an international name), a dotted IPv4 address or a compressed IPv6 address in hexadecimal.',
             );
         }
 
@@ -113,7 +113,7 @@ final class Origin
             $address = substr($host, 1, -1);
             $packed  = str_ends_with($host, ']') ? inet_pton($address) : false;
 
-            return $packed !== false && \strlen($packed) === 16 && inet_ntop($packed) === $address;
+            return $packed !== false && \strlen($packed) === 16 && self::writeIpv6($packed) === $address;
         }
 
         // Browsers read a host whose last label is a number (decimal, or 0x and
@@ -125,5 +125,34 @@ final class Origin
         }
 
         return preg_match('/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.?$/D', $host) === 1;
+    }
+
+    /**
+     * Write an IPv6 address the way browsers do (the IPv6 serializer of the WHATWG URL Standard).
+     *
+     * Every group is in hexadecimal and the first of the longest runs of two
+     * or more zero groups is compressed. inet_ntop() is not used: it writes
+     * ::ffff:102:304 as ::ffff:1.2.3.4, and some C libraries compress another
+     * run of the same length.
+     *
+     * @param  string $packed Address as 16 bytes
+     * @return string
+     */
+    private static function writeIpv6(string $packed): string
+    {
+        $written = '';
+        foreach (str_split(bin2hex($packed), 4) as $group) {
+            $written .= ':' . ltrim(substr($group, 0, 3), '0') . $group[3];
+        }
+
+        $written .= ':';
+        for ($zeros = 8; $zeros > 1; $zeros--) {
+            $parts = explode(str_repeat(':0', $zeros) . ':', $written, 2);
+            if (\count($parts) === 2) {
+                return ltrim($parts[0], ':') . '::' . rtrim($parts[1], ':');
+            }
+        }
+
+        return trim($written, ':');
     }
 }

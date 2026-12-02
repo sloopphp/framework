@@ -347,6 +347,14 @@ final class CorsMiddlewareTest extends TestCase
         $this->assertSame('HTTPS://EXAMPLE.COM', $response->getHeaderLine('Access-Control-Allow-Origin'));
     }
 
+    public function testAllowsAnIpv4MappedIpv6OriginWrittenAsBrowsersSendIt(): void
+    {
+        $cors     = $this->createCors(allowedOrigins: ['http://[::ffff:102:304]:5173']);
+        $response = $cors->process($this->createRequest(origin: 'http://[::ffff:102:304]:5173'), $this->createHandler());
+
+        $this->assertSame('http://[::ffff:102:304]:5173', $response->getHeaderLine('Access-Control-Allow-Origin'));
+    }
+
     public function testAcceptsAnOriginWithAnotherSchemeAndPort(): void
     {
         $cors     = $this->createCors(allowedOrigins: ['capacitor://localhost', 'http://localhost:5173']);
@@ -380,6 +388,7 @@ final class CorsMiddlewareTest extends TestCase
         return [
             'origin with a path'         => [static fn (): CorsMiddleware => new CorsMiddleware(allowedOrigins: ['https://example.com/']), 'The origin "https://example.com/" must be written as scheme://host or scheme://host:port and no path.'],
             'origin with a default port' => [static fn (): CorsMiddleware => new CorsMiddleware(allowedOrigins: ['https://example.com:443']), 'The origin "https://example.com:443" must leave out the default port 443.'],
+            'origin with a dotted IPv6'  => [static fn (): CorsMiddleware => new CorsMiddleware(allowedOrigins: ['http://[::ffff:1.2.3.4]']), 'The origin "http://[::ffff:1.2.3.4]" must write its host as browsers send it: ASCII letters, digits and hyphens (punycode for an international name), a dotted IPv4 address or a compressed IPv6 address in hexadecimal.'],
             'null origin'                => [static fn (): CorsMiddleware => new CorsMiddleware(allowedOrigins: ['null']), 'The origin "null" must be written as scheme://host or scheme://host:port and no path.'],
             'negative max age'           => [static fn (): CorsMiddleware => new CorsMiddleware(maxAge: -1), 'The max age must be 0 or more seconds; -1 was given.'],
             'method with a space'        => [static fn (): CorsMiddleware => new CorsMiddleware(allowedMethods: ['GET POST']), 'The method "GET POST" must be an HTTP token (letters, digits and !#$%&\'*+-.^_`|~).'],
