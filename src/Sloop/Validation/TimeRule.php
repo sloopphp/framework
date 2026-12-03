@@ -52,7 +52,7 @@ final class TimeRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the format cannot write the limit
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the format cannot write the limit
      */
     #[\NoDiscard('TimeRule::before() returns a new rule. The original is not modified.')]
     public function before(TimeOfDay $limit, ?string $message = null, ?string $flag = null): static
@@ -67,7 +67,7 @@ final class TimeRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the format cannot write the limit
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the format cannot write the limit
      */
     #[\NoDiscard('TimeRule::beforeOrEqual() returns a new rule. The original is not modified.')]
     public function beforeOrEqual(TimeOfDay $limit, ?string $message = null, ?string $flag = null): static
@@ -82,7 +82,7 @@ final class TimeRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the format cannot write the limit
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the format cannot write the limit
      */
     #[\NoDiscard('TimeRule::after() returns a new rule. The original is not modified.')]
     public function after(TimeOfDay $limit, ?string $message = null, ?string $flag = null): static
@@ -97,7 +97,7 @@ final class TimeRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the format cannot write the limit
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the format cannot write the limit
      */
     #[\NoDiscard('TimeRule::afterOrEqual() returns a new rule. The original is not modified.')]
     public function afterOrEqual(TimeOfDay $limit, ?string $message = null, ?string $flag = null): static
@@ -123,7 +123,7 @@ final class TimeRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TimeRule::afterField() returns a new rule. The original is not modified.')]
     public function afterField(string $field, ?string $message = null, ?string $flag = null): static
@@ -138,7 +138,7 @@ final class TimeRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TimeRule::afterOrEqualField() returns a new rule. The original is not modified.')]
     public function afterOrEqualField(string $field, ?string $message = null, ?string $flag = null): static
@@ -153,7 +153,7 @@ final class TimeRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TimeRule::beforeField() returns a new rule. The original is not modified.')]
     public function beforeField(string $field, ?string $message = null, ?string $flag = null): static
@@ -168,7 +168,7 @@ final class TimeRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TimeRule::beforeOrEqualField() returns a new rule. The original is not modified.')]
     public function beforeOrEqualField(string $field, ?string $message = null, ?string $flag = null): static
@@ -317,7 +317,7 @@ final class TimeRule extends FieldRule
      * @param  bool                     $orEqual Whether a value equal to the limit passes
      * @param  string|null              $flag    Flag the result raises when this rule fails
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the format cannot write the limit
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the format cannot write the limit
      */
     private function withComparisonTo(string $rule, TimeOfDay $limit, ?string $message, bool $orEqual, ?string $flag): static
     {
@@ -419,7 +419,7 @@ final class TimeRule extends FieldRule
      * @param  Closure(int): bool       $holds   Whether the result of comparing the value with the other passes
      * @param  string|null              $flag    Flag the result raises when this rule fails
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     private function withOrderTo(string $rule, string $field, ?string $message, Closure $holds, ?string $flag): static
     {

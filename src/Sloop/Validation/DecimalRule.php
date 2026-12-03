@@ -121,7 +121,7 @@ final class DecimalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $min is not a decimal, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $min is not a decimal, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('DecimalRule::min() returns a new rule. The original is not modified.')]
     public function min(int|string $min, ?string $message = null, ?string $flag = null): self
@@ -138,7 +138,7 @@ final class DecimalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $max is not a decimal, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $max is not a decimal, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('DecimalRule::max() returns a new rule. The original is not modified.')]
     public function max(int|string $max, ?string $message = null, ?string $flag = null): self
@@ -156,7 +156,7 @@ final class DecimalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When a bound is not a decimal, $min is greater than $max, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When a bound is not a decimal, $min is greater than $max, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('DecimalRule::between() returns a new rule. The original is not modified.')]
     public function between(int|string $min, int|string $max, ?string $message = null, ?string $flag = null): self

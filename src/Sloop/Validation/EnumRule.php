@@ -85,7 +85,7 @@ final class EnumRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self<E>
-     * @throws InvalidArgumentException When $cases is empty, holds a case of another enum, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $cases is empty, holds a case of another enum, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('EnumRule::in() returns a new rule. The original is not modified.')]
     public function in(array $cases, ?string $message = null, ?string $flag = null): self
@@ -102,7 +102,7 @@ final class EnumRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self<E>
-     * @throws InvalidArgumentException When $cases is empty, holds a case of another enum, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $cases is empty, holds a case of another enum, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('EnumRule::notIn() returns a new rule. The original is not modified.')]
     public function notIn(array $cases, ?string $message = null, ?string $flag = null): self
