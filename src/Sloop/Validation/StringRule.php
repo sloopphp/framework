@@ -77,7 +77,7 @@ final class StringRule extends FieldRule
      * @param  LengthUnit               $unit    Unit the length is counted in
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $min is negative, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $min is negative, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('StringRule::minLength() returns a new rule. The original is not modified.')]
     public function minLength(int $min, ?string $message = null, LengthUnit $unit = LengthUnit::Graphemes, ?string $flag = null): self
@@ -95,7 +95,7 @@ final class StringRule extends FieldRule
      * @param  LengthUnit               $unit    Unit the length is counted in
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $max is negative, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $max is negative, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('StringRule::maxLength() returns a new rule. The original is not modified.')]
     public function maxLength(int $max, ?string $message = null, LengthUnit $unit = LengthUnit::Graphemes, ?string $flag = null): self
@@ -113,7 +113,7 @@ final class StringRule extends FieldRule
      * @param  LengthUnit               $unit    Unit the length is counted in
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $length is negative, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $length is negative, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('StringRule::exactLength() returns a new rule. The original is not modified.')]
     public function exactLength(int $length, ?string $message = null, LengthUnit $unit = LengthUnit::Graphemes, ?string $flag = null): self
@@ -131,7 +131,7 @@ final class StringRule extends FieldRule
      * @param  LengthUnit               $unit    Unit the length is counted in
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $size is less than 1, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $size is less than 1, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('StringRule::blockSize() returns a new rule. The original is not modified.')]
     public function blockSize(int $size, ?string $message = null, LengthUnit $unit = LengthUnit::Graphemes, ?string $flag = null): self
@@ -153,7 +153,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When the pattern does not compile, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the pattern does not compile, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('StringRule::regex() returns a new rule. The original is not modified.')]
     public function regex(string $pattern, ?string $message = null, ?string $flag = null): self
@@ -170,7 +170,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $values is empty or holds a value not in valid UTF-8, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $values is empty or holds a value not in valid UTF-8, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws TypeError                When a value in the list is not a string
      */
     #[\NoDiscard('StringRule::in() returns a new rule. The original is not modified.')]
@@ -188,7 +188,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $values is empty or holds a value not in valid UTF-8, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $values is empty or holds a value not in valid UTF-8, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws TypeError                When a value in the list is not a string
      */
     #[\NoDiscard('StringRule::notIn() returns a new rule. The original is not modified.')]
@@ -232,7 +232,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message    Message for this rule only
      * @param  string|null              $flag       Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $needles is empty, a needle is empty, not valid UTF-8 or has more than 30 combining characters in a row, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $needles is empty, a needle is empty, not valid UTF-8 or has more than 30 combining characters in a row, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws TypeError                When a needle is not a string
      */
     #[\NoDiscard('StringRule::notContains() returns a new rule. The original is not modified.')]
@@ -285,7 +285,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message    Message for this rule only
      * @param  string|null              $flag       Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('StringRule::notContainsField() returns a new rule. The original is not modified.')]
     public function notContainsField(string $field, bool $ignoreCase = false, ?string $message = null, ?string $flag = null): self
@@ -316,7 +316,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $sets is empty, a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, a CharSet pattern is unsafe to join (see CharSet), or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $sets is empty, a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, a CharSet pattern is unsafe to join (see CharSet), or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws RuntimeException         When ICU cannot split a listed string into grapheme clusters
      */
     #[\NoDiscard('StringRule::chars() returns a new rule. The original is not modified.')]
@@ -359,7 +359,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $sets is empty, a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, a CharSet pattern is unsafe to join (see CharSet), or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $sets is empty, a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, a CharSet pattern is unsafe to join (see CharSet), or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws RuntimeException         When ICU cannot split a listed string into grapheme clusters
      */
     #[\NoDiscard('StringRule::notChars() returns a new rule. The original is not modified.')]
@@ -406,7 +406,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $sets is empty or names a set twice, $min is below 1 or above the number of sets, a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, a CharSet pattern is unsafe to join (see CharSet), or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $sets is empty or names a set twice, $min is below 1 or above the number of sets, a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, a CharSet pattern is unsafe to join (see CharSet), or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws RuntimeException         When ICU cannot split a listed string into grapheme clusters
      */
     #[\NoDiscard('StringRule::minCharClasses() returns a new rule. The original is not modified.')]
@@ -446,7 +446,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('StringRule::email() returns a new rule. The original is not modified.')]
     public function email(bool $dns = false, ?string $message = null, ?string $flag = null): self
@@ -472,7 +472,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $schemes is empty, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $schemes is empty, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('StringRule::url() returns a new rule. The original is not modified.')]
     public function url(array $schemes = ['http', 'https'], ?string $message = null, ?string $flag = null): self
@@ -496,7 +496,7 @@ final class StringRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('StringRule::ip() returns a new rule. The original is not modified.')]
     public function ip(?string $message = null, ?string $flag = null): self

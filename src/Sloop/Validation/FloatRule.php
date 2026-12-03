@@ -56,7 +56,7 @@ final class FloatRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $min is not finite, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $min is not finite, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FloatRule::min() returns a new rule. The original is not modified.')]
     public function min(int|float $min, ?string $message = null, ?string $flag = null): self
@@ -73,7 +73,7 @@ final class FloatRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $max is not finite, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $max is not finite, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FloatRule::max() returns a new rule. The original is not modified.')]
     public function max(int|float $max, ?string $message = null, ?string $flag = null): self
@@ -91,7 +91,7 @@ final class FloatRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When a bound is not finite, $min is greater than $max, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When a bound is not finite, $min is greater than $max, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FloatRule::between() returns a new rule. The original is not modified.')]
     public function between(int|float $min, int|float $max, ?string $message = null, ?string $flag = null): self
@@ -118,7 +118,7 @@ final class FloatRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $values is empty, contains a non-finite number, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $values is empty, contains a non-finite number, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FloatRule::in() returns a new rule. The original is not modified.')]
     public function in(array $values, ?string $message = null, ?string $flag = null): self
@@ -135,7 +135,7 @@ final class FloatRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $values is empty, contains a non-finite number, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $values is empty, contains a non-finite number, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FloatRule::notIn() returns a new rule. The original is not modified.')]
     public function notIn(array $values, ?string $message = null, ?string $flag = null): self

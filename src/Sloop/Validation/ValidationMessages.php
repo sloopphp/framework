@@ -22,7 +22,8 @@ use RuntimeException;
  * Messages are ICU MessageFormat patterns: `{label}` is the field's label and
  * the other placeholders are the rule's parameters. A single quote directly
  * before `{` is rejected, because ICU would print the placeholder literally;
- * quote a value with `"{value}"` or `「{value}」` instead.
+ * quote a value with `"{value}"` or `「{value}」` instead. So is a placeholder
+ * nothing fills in, which ICU would also print as it is written.
  *
  * @internal Loaded by the Application, used by FieldRule and read by Validator; an application
  *           overrides messages in its own lang/en/validation.php.
@@ -35,6 +36,53 @@ final class ValidationMessages
      * @var string
      */
     private const string LOCALE = 'en';
+
+    /**
+     * Parameters of each rule, which its messages can use next to `{label}`; a rule not listed has none.
+     *
+     * @var array<string, list<string>>
+     */
+    private const array PARAMETERS = [
+        'decimal'            => ['precision', 'scale'],
+        'minLength'          => ['min', 'unit'],
+        'maxLength'          => ['max', 'unit'],
+        'exactLength'        => ['length', 'unit'],
+        'blockSize'          => ['size', 'unit'],
+        'regex'              => ['pattern'],
+        'in'                 => ['values'],
+        'notIn'              => ['values'],
+        'notContains'        => ['values'],
+        'notContainsField'   => ['other'],
+        'chars'              => ['chars', 'listed'],
+        'notChars'           => ['chars', 'listed'],
+        'minCharClasses'     => ['min', 'chars', 'listed'],
+        'url'                => ['schemes'],
+        'min'                => ['min'],
+        'max'                => ['max'],
+        'between'            => ['min', 'max'],
+        'before'             => ['limit'],
+        'beforeOrEqual'      => ['limit'],
+        'after'              => ['limit'],
+        'afterOrEqual'       => ['limit'],
+        'beforeNow'          => ['limit'],
+        'beforeOrEqualNow'   => ['limit'],
+        'afterNow'           => ['limit'],
+        'afterOrEqualNow'    => ['limit'],
+        'beforeField'        => ['other'],
+        'beforeOrEqualField' => ['other'],
+        'afterField'         => ['other'],
+        'afterOrEqualField'  => ['other'],
+        'maxSize'            => ['max'],
+        'mimeTypes'          => ['types'],
+        'minCount'           => ['min'],
+        'maxCount'           => ['max'],
+        'betweenCount'       => ['min', 'max'],
+        'exactCount'         => ['count'],
+        'same'               => ['other'],
+        'different'          => ['other'],
+        'requiredWith'       => ['other'],
+        'requiredIf'         => ['other', 'value'],
+    ];
 
     /**
      * The framework's messages, read on first use.
@@ -63,7 +111,7 @@ final class ValidationMessages
      * @param  string                   $langPath Absolute path to the application's lang directory
      * @return void
      * @throws LogicException           If already loaded
-     * @throws InvalidArgumentException If the file does not return a map of known rule names to valid message patterns
+     * @throws InvalidArgumentException If the file does not return a map of known rule names to valid message patterns, or a message has a placeholder its rule does not fill in
      */
     public static function load(string $langPath): void
     {
@@ -75,10 +123,11 @@ final class ValidationMessages
         if (is_file($file)) {
             $messages = self::readFile($file);
             $defaults = self::defaults();
-            foreach (array_keys($messages) as $rule) {
+            foreach ($messages as $rule => $message) {
                 if (!isset($defaults[$rule])) {
                     throw new InvalidArgumentException('Unknown validation rule "' . $rule . '" in ' . $file . '.');
                 }
+                self::assertRulePlaceholders($rule, $message);
             }
             self::$overrides = $messages;
         }
@@ -153,6 +202,42 @@ final class ValidationMessages
     }
 
     /**
+     * Reject a message given to one rule: a malformed pattern, or a placeholder other than `{label}` and the rule's parameters.
+     *
+     * @param  string                   $rule    Rule name; a name given to using() has no parameters
+     * @param  string                   $pattern Message pattern
+     * @return void
+     * @throws InvalidArgumentException When the pattern is rejected
+     */
+    public static function assertRuleMessage(string $rule, string $pattern): void
+    {
+        self::assertValidPattern($pattern);
+        self::assertRulePlaceholders($rule, $pattern);
+    }
+
+    /**
+     * Reject a message used for every failure of a field: a malformed pattern, or a placeholder other than `{label}`.
+     *
+     * Only `{label}` is filled in whichever rule fails.
+     *
+     * @param  string                   $pattern Message pattern
+     * @return void
+     * @throws InvalidArgumentException When the pattern is rejected
+     */
+    public static function assertFieldMessage(string $pattern): void
+    {
+        self::assertValidPattern($pattern);
+
+        $unknown = array_diff(MessagePlaceholders::names($pattern), ['label']);
+        if ($unknown !== []) {
+            throw new InvalidArgumentException(
+                'Validation message "' . $pattern . '" has ' . self::braced($unknown) . ', but message() applies to every rule of the field '
+                . 'and can only use {label}. Give a message that uses the parameters of a rule to that rule, with message:.',
+            );
+        }
+    }
+
+    /**
      * Reject a message pattern that ICU cannot parse or that quotes a placeholder with `'`.
      *
      * @param  string                   $pattern Message pattern
@@ -176,6 +261,37 @@ final class ValidationMessages
         if ($formatter === null) {
             throw new InvalidArgumentException('Validation message "' . $pattern . '" is not a valid ICU message pattern.');
         }
+    }
+
+    /**
+     * Reject a placeholder the rule does not fill in.
+     *
+     * @param  string                   $rule    Rule name
+     * @param  string                   $pattern Message pattern ICU accepts
+     * @return void
+     * @throws InvalidArgumentException When the pattern has such a placeholder
+     */
+    private static function assertRulePlaceholders(string $rule, string $pattern): void
+    {
+        $known   = ['label', ...self::PARAMETERS[$rule] ?? []];
+        $unknown = array_diff(MessagePlaceholders::names($pattern), $known);
+        if ($unknown !== []) {
+            throw new InvalidArgumentException(
+                'Validation message "' . $pattern . '" has ' . self::braced($unknown) . ', which the rule "' . $rule . '" does not fill in. '
+                . 'It can use ' . self::braced($known) . '.',
+            );
+        }
+    }
+
+    /**
+     * Write placeholder names as a list of placeholders.
+     *
+     * @param  array<int, string> $names Placeholder names
+     * @return string
+     */
+    private static function braced(array $names): string
+    {
+        return '{' . implode('}, {', $names) . '}';
     }
 
     /**

@@ -43,7 +43,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the limit cannot be brought into the field's frame
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the limit cannot be brought into the field's frame
      */
     #[\NoDiscard('TemporalRule::before() returns a new rule. The original is not modified.')]
     public function before(DateTimeInterface $limit, ?string $message = null, ?string $flag = null): static
@@ -58,7 +58,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the limit cannot be brought into the field's frame
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the limit cannot be brought into the field's frame
      */
     #[\NoDiscard('TemporalRule::beforeOrEqual() returns a new rule. The original is not modified.')]
     public function beforeOrEqual(DateTimeInterface $limit, ?string $message = null, ?string $flag = null): static
@@ -73,7 +73,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the limit cannot be brought into the field's frame
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the limit cannot be brought into the field's frame
      */
     #[\NoDiscard('TemporalRule::after() returns a new rule. The original is not modified.')]
     public function after(DateTimeInterface $limit, ?string $message = null, ?string $flag = null): static
@@ -88,7 +88,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the limit cannot be brought into the field's frame
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the limit cannot be brought into the field's frame
      */
     #[\NoDiscard('TemporalRule::afterOrEqual() returns a new rule. The original is not modified.')]
     public function afterOrEqual(DateTimeInterface $limit, ?string $message = null, ?string $flag = null): static
@@ -110,7 +110,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TemporalRule::afterNow() returns a new rule. The original is not modified.')]
     public function afterNow(?string $message = null, ?string $flag = null): static
@@ -126,7 +126,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TemporalRule::afterOrEqualNow() returns a new rule. The original is not modified.')]
     public function afterOrEqualNow(?string $message = null, ?string $flag = null): static
@@ -142,7 +142,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TemporalRule::beforeNow() returns a new rule. The original is not modified.')]
     public function beforeNow(?string $message = null, ?string $flag = null): static
@@ -158,7 +158,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TemporalRule::beforeOrEqualNow() returns a new rule. The original is not modified.')]
     public function beforeOrEqualNow(?string $message = null, ?string $flag = null): static
@@ -185,7 +185,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TemporalRule::afterField() returns a new rule. The original is not modified.')]
     public function afterField(string $field, ?string $message = null, ?string $flag = null): static
@@ -200,7 +200,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TemporalRule::afterOrEqualField() returns a new rule. The original is not modified.')]
     public function afterOrEqualField(string $field, ?string $message = null, ?string $flag = null): static
@@ -215,7 +215,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TemporalRule::beforeField() returns a new rule. The original is not modified.')]
     public function beforeField(string $field, ?string $message = null, ?string $flag = null): static
@@ -230,7 +230,7 @@ abstract class TemporalRule extends FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('TemporalRule::beforeOrEqualField() returns a new rule. The original is not modified.')]
     public function beforeOrEqualField(string $field, ?string $message = null, ?string $flag = null): static
@@ -358,7 +358,7 @@ abstract class TemporalRule extends FieldRule
      * @param  bool                     $orEqual Whether a value equal to the limit passes
      * @param  string|null              $flag    Flag the result raises when this rule fails
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed, or the limit cannot be brought into the field's frame
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed, or the limit cannot be brought into the field's frame
      */
     private function withComparisonTo(string $rule, DateTimeInterface $limit, ?string $message, bool $orEqual, ?string $flag): static
     {
@@ -388,7 +388,7 @@ abstract class TemporalRule extends FieldRule
      * @param  bool                     $orEqual Whether a value equal to the current time, in the field's frame, passes
      * @param  string|null              $flag    Flag the result raises when this rule fails
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     private function withComparisonToNow(string $rule, ?string $message, bool $orEqual, ?string $flag): static
     {
@@ -451,7 +451,7 @@ abstract class TemporalRule extends FieldRule
      * @param  Closure(int): bool       $holds   Whether the spaceship result of the value against the other passes
      * @param  string|null              $flag    Flag the result raises when this rule fails
      * @return static
-     * @throws InvalidArgumentException When the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     private function withOrderTo(string $rule, string $field, ?string $message, Closure $holds, ?string $flag): static
     {

@@ -230,6 +230,13 @@
             "diff": "-            return $this->negative ? -1 : 1;\n+            return $this->negative ? -1 : 2;"
         },
         {
+            "file": "src/Sloop/Validation/MessagePlaceholders.php",
+            "method": "MessagePlaceholders::names",
+            "mutator": "Assignment",
+            "diff": "-            $at += $read;\n+            $at = $read;",
+            "hangs": true
+        },
+        {
             "file": "src/Sloop/Validation/TimeRule.php",
             "method": "TimeRule::assertTimeOnly",
             "mutator": "DecrementInteger",

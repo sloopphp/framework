@@ -203,7 +203,7 @@ abstract class FieldRule
      * @param  string|null               $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
      * @throws LogicException            When a default has been declared, since the default would never be used, or requiredWith() / requiredIf() has, since the field would always be required
-     * @throws \InvalidArgumentException When the message template or the flag name is malformed
+     * @throws \InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FieldRule::required() returns a new rule. The original is not modified.')]
     public function required(?string $message = null, ?string $flag = null): static
@@ -215,7 +215,7 @@ abstract class FieldRule
             throw new LogicException('A field cannot be both required and required on a condition.');
         }
         if ($message !== null) {
-            ValidationMessages::assertValidPattern($message);
+            ValidationMessages::assertRuleMessage('required', $message);
         }
 
         $copy                  = clone $this;
@@ -230,12 +230,14 @@ abstract class FieldRule
      * Use this message for every failure of this field that has no message of its own.
      *
      * The position in the chain does not matter: the message applies to all
-     * rules of the field, not to the rule written just before it.
+     * rules of the field, not to the rule written just before it. Only
+     * `{label}` is filled in whichever rule fails, so it is the only
+     * placeholder the message can have.
      *
-     * @param  string                    $message Message template; `{label}` and the rule parameters are filled in
+     * @param  string                    $message Message template, with `{label}` as its only placeholder
      * @return static
      * @throws LogicException            When a field message has already been set
-     * @throws \InvalidArgumentException When the template is malformed or contains `'{`
+     * @throws \InvalidArgumentException When the template is malformed, contains `'{` or has a placeholder other than `{label}`
      */
     #[\NoDiscard('FieldRule::message() returns a new rule. The original is not modified.')]
     public function message(string $message): static
@@ -243,7 +245,7 @@ abstract class FieldRule
         if ($this->fieldMessage !== null) {
             throw new LogicException('The field message has already been set.');
         }
-        ValidationMessages::assertValidPattern($message);
+        ValidationMessages::assertFieldMessage($message);
 
         $copy               = clone $this;
         $copy->fieldMessage = $message;
@@ -284,7 +286,7 @@ abstract class FieldRule
      * @param  string|null               $message Message for this rule only
      * @param  string|null               $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws \InvalidArgumentException When the message template or the flag name is malformed
+     * @throws \InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FieldRule::same() returns a new rule. The original is not modified.')]
     public function same(string $field, ?string $message = null, ?string $flag = null): static
@@ -299,7 +301,7 @@ abstract class FieldRule
      * @param  string|null               $message Message for this rule only
      * @param  string|null               $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws \InvalidArgumentException When the message template or the flag name is malformed
+     * @throws \InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FieldRule::different() returns a new rule. The original is not modified.')]
     public function different(string $field, ?string $message = null, ?string $flag = null): static
@@ -320,7 +322,7 @@ abstract class FieldRule
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
      * @throws LogicException           When the field is required
-     * @throws InvalidArgumentException When $fields is an empty list, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When $fields is an empty list, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws TypeError                When a name in the list is not a string
      */
     #[\NoDiscard('FieldRule::requiredWith() returns a new rule. The original is not modified.')]
@@ -359,7 +361,7 @@ abstract class FieldRule
      * @param  string|null                                                             $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
      * @throws LogicException                                                          When the field is required
-     * @throws InvalidArgumentException                                                When $value is an empty list, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException                                                When $value is an empty list, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws TypeError                                                               When $value, or a value in the list, is not a string, int, float, bool or backed enum case
      */
     #[\NoDiscard('FieldRule::requiredIf() returns a new rule. The original is not modified.')]
@@ -403,7 +405,7 @@ abstract class FieldRule
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return static
-     * @throws InvalidArgumentException When the name is malformed or one of the framework's rule names, or the message template or the flag name is malformed
+     * @throws InvalidArgumentException When the name is malformed or one of the framework's rule names, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FieldRule::using() returns a new rule. The original is not modified.')]
     public function using(string $name, Closure $test, ?string $message = null, ?string $flag = null): static
@@ -420,7 +422,7 @@ abstract class FieldRule
         }
 
         if ($message !== null) {
-            ValidationMessages::assertValidPattern($message);
+            ValidationMessages::assertRuleMessage($name, $message);
         }
         $flag = self::checkedFlag($flag);
 
@@ -1165,12 +1167,12 @@ abstract class FieldRule
      * @param  (Closure(DateTimeImmutable): array<string, int|float|string|list<int|float|string>>)|null $paramsAt Builds the parameters from the time of the validation, in place of $params
      * @param  string|null                                                                               $flag     Flag the result raises when this rule fails
      * @return static
-     * @throws \InvalidArgumentException                                                                 When the message template or the flag name is malformed
+     * @throws \InvalidArgumentException                                                                 When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     protected function withCheck(string $rule, array $params, Closure $passes, ?string $message, ?Closure $paramsAt = null, ?string $flag = null): static
     {
         if ($message !== null) {
-            ValidationMessages::assertValidPattern($message);
+            ValidationMessages::assertRuleMessage($rule, $message);
         }
 
         $copy           = clone $this;
@@ -1190,12 +1192,12 @@ abstract class FieldRule
      * @param  string|null                         $message Message for this rule only
      * @param  string|null                         $flag    Flag the result raises when this rule fails
      * @return static
-     * @throws \InvalidArgumentException           When the message template or the flag name is malformed
+     * @throws \InvalidArgumentException           When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     protected function withElementsCheck(string $rule, Closure $passes, ?string $message, ?string $flag = null): static
     {
         if ($message !== null) {
-            ValidationMessages::assertValidPattern($message);
+            ValidationMessages::assertRuleMessage($rule, $message);
         }
 
         $copy                  = clone $this;
@@ -1218,12 +1220,12 @@ abstract class FieldRule
      * @param  string|null                                            $message Message for this rule only
      * @param  string|null                                            $flag    Flag the result raises when this rule fails
      * @return static
-     * @throws \InvalidArgumentException                              When the message template or the flag name is malformed
+     * @throws \InvalidArgumentException                              When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     protected function withSizeCheck(string $rule, array $params, Closure $passes, ?string $message, ?string $flag = null): static
     {
         if ($message !== null) {
-            ValidationMessages::assertValidPattern($message);
+            ValidationMessages::assertRuleMessage($rule, $message);
         }
 
         $copy               = clone $this;
@@ -1238,7 +1240,7 @@ abstract class FieldRule
      * @param  RequiredCondition        $condition Rule to append
      * @return static
      * @throws LogicException           When the field is required
-     * @throws InvalidArgumentException When the message template is malformed
+     * @throws InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in
      */
     private function withRequiredCondition(RequiredCondition $condition): static
     {
@@ -1246,7 +1248,7 @@ abstract class FieldRule
             throw new LogicException('A field cannot be both required and required on a condition.');
         }
         if ($condition->message !== null) {
-            ValidationMessages::assertValidPattern($condition->message);
+            ValidationMessages::assertRuleMessage($condition->rule, $condition->message);
         }
 
         $copy = clone $this;
@@ -1386,7 +1388,7 @@ abstract class FieldRule
      * @param  bool                      $bounded Whether the field must bound its length in code points or bytes (see Comparison)
      * @param  string|null               $flag    Flag the result raises when this rule fails
      * @return static
-     * @throws \InvalidArgumentException When the message template or the flag name is malformed
+     * @throws \InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     protected function withFieldComparison(string $rule, string $field, ?string $message, Closure $test, bool $bounded = false, ?string $flag = null): static
     {
@@ -1467,12 +1469,12 @@ abstract class FieldRule
      *
      * @param  Comparison                $comparison Rule to append
      * @return static
-     * @throws \InvalidArgumentException When the message template is malformed
+     * @throws \InvalidArgumentException When the message template is malformed or has a placeholder the rule does not fill in
      */
     private function withComparison(Comparison $comparison): static
     {
         if ($comparison->message !== null) {
-            ValidationMessages::assertValidPattern($comparison->message);
+            ValidationMessages::assertRuleMessage($comparison->rule, $comparison->message);
         }
 
         $copy                = clone $this;
