@@ -270,13 +270,11 @@
         "ProtectedVisibility": {
             // FieldRule::childUsingWithoutMessage, FieldRule::childFlags,
             // FieldRule::childUnboundedList and FieldRule::childErrorPaths are
-            // defaults that ListRule and ShapeRule override. Infection runs
-            // only the tests covering the mutated line, and those are the
-            // tests of the rules that do not override the method, for which
-            // private and protected behave the same. Made private by hand, the
-            // tests stop with a fatal error (#[\Override] finds no parent;
-            // UsingTest / ErrorFlagTest / ValueTypeTest / ValidatorTest), so
-            // the full suite does detect it.
+            // defaults that ListRule and ShapeRule override. Made private,
+            // loading either class is a fatal error (#[\Override] finds no
+            // parent), which Infection reports as errored rather than killed,
+            // and .claude/mutation-baseline.php counts an errored mutant as a
+            // survivor.
             "ignore": [
                 "Sloop\\Validation\\FieldRule::childUsingWithoutMessage",
                 "Sloop\\Validation\\FieldRule::childFlags",
