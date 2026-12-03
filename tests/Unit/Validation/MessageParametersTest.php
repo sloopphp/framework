@@ -18,6 +18,7 @@ use Sloop\Validation\Chars;
 use Sloop\Validation\FieldRule;
 use Sloop\Validation\LengthUnit;
 use Sloop\Validation\Rule;
+use Sloop\Validation\StringRule;
 use Sloop\Validation\ValidationError;
 use Sloop\Validation\ValidationMessages;
 use Sloop\Validation\Validator;
@@ -42,7 +43,7 @@ final class MessageParametersTest extends TestCase
     private static function onlyError(FieldRule $rule, mixed $value): ValidationError
     {
         $errors = new Validator(
-            ['other' => Rule::string()->maxLength(9, unit: LengthUnit::Codepoints), 'day' => Rule::date(), 'v' => $rule],
+            ['other' => self::bounded(), 'day' => Rule::date(), 'v' => $rule],
             new FrozenClock(new DateTimeImmutable('2026-01-02T00:00:00Z')),
         )->validate(['other' => 'x', 'day' => '2026-01-02', 'v' => $value])->errors();
 
@@ -52,95 +53,99 @@ final class MessageParametersTest extends TestCase
         return $errors['v'][0];
     }
 
-    /**
-     * @return iterable<string, array{string, FieldRule<covariant mixed, mixed>, mixed}>
-     */
-    public static function failures(): iterable
+    private static function bounded(): StringRule
     {
-        $day   = new DateTimeImmutable('2026-01-02T00:00:00Z');
-        $noon  = TimeOfDay::of(12, 0);
-        $other = Rule::string()->maxLength(9, unit: LengthUnit::Codepoints);
-
-        yield 'required' => ['required', Rule::string()->required(), null];
-        yield 'string' => ['string', Rule::string(), []];
-        yield 'int' => ['int', Rule::int(), 'x'];
-        yield 'float' => ['float', Rule::float(), 'x'];
-        yield 'bool' => ['bool', Rule::bool(), 'x'];
-        yield 'decimal' => ['decimal', Rule::decimal(5, 2), 'x'];
-        yield 'enum' => ['enum', Rule::enum(LengthUnit::class), 'x'];
-        yield 'date' => ['date', Rule::date(), 'x'];
-        yield 'dateTime' => ['dateTime', Rule::dateTime(), 'x'];
-        yield 'time' => ['time', Rule::time(), 'x'];
-        yield 'file' => ['file', Rule::file(), 'x'];
-        yield 'upload' => ['upload', Rule::file(), new UploadedFile(Stream::create(''), 0, \UPLOAD_ERR_PARTIAL)];
-        yield 'array' => ['array', Rule::array(), 'x'];
-        yield 'minLength' => ['minLength', Rule::string()->minLength(2), 'x'];
-        yield 'maxLength' => ['maxLength', Rule::string()->maxLength(1), 'xx'];
-        yield 'exactLength' => ['exactLength', Rule::string()->exactLength(2), 'x'];
-        yield 'blockSize' => ['blockSize', Rule::string()->blockSize(2), 'x'];
-        yield 'regex' => ['regex', Rule::string()->regex('/y/'), 'x'];
-        yield 'in of a string' => ['in', Rule::string()->in(['y']), 'x'];
-        yield 'in of an int' => ['in', Rule::int()->in([1]), 2];
-        yield 'in of a float' => ['in', Rule::float()->in([1.0]), 2.0];
-        yield 'in of an enum' => ['in', Rule::enum(LengthUnit::class)->in([LengthUnit::Bytes]), 'graphemes'];
-        yield 'notIn of a string' => ['notIn', Rule::string()->notIn(['x']), 'x'];
-        yield 'notIn of an int' => ['notIn', Rule::int()->notIn([1]), 1];
-        yield 'notIn of a float' => ['notIn', Rule::float()->notIn([1.0]), 1.0];
-        yield 'notIn of an enum' => ['notIn', Rule::enum(LengthUnit::class)->notIn([LengthUnit::Bytes]), 'bytes'];
-        yield 'notContains' => ['notContains', Rule::string()->notContains(['x']), 'x'];
-        yield 'notContainsField' => ['notContainsField', $other->notContainsField('other'), 'axb'];
-        yield 'chars' => ['chars', Rule::string()->chars([Chars::Numeric]), 'x'];
-        yield 'notChars' => ['notChars', Rule::string()->notChars([Chars::Alpha]), 'x'];
-        yield 'minCharClasses' => ['minCharClasses', Rule::string()->minCharClasses(2, [Chars::Alpha, Chars::Numeric]), 'x'];
-        yield 'combiningRun' => ['combiningRun', Rule::string()->chars([Chars::Alpha]), 'x' . str_repeat("\u{301}", 31)];
-        yield 'email' => ['email', Rule::string()->email(), 'x'];
-        yield 'url' => ['url', Rule::string()->url(), 'x'];
-        yield 'ip' => ['ip', Rule::string()->ip(), 'x'];
-        yield 'min of an int' => ['min', Rule::int()->min(2), 1];
-        yield 'min of a float' => ['min', Rule::float()->min(2.0), 1.0];
-        yield 'min of a decimal' => ['min', Rule::decimal(5, 2)->min(2), '1'];
-        yield 'max of an int' => ['max', Rule::int()->max(2), 3];
-        yield 'max of a float' => ['max', Rule::float()->max(2.0), 3.0];
-        yield 'max of a decimal' => ['max', Rule::decimal(5, 2)->max(2), '3'];
-        yield 'between of an int' => ['between', Rule::int()->between(2, 3), 1];
-        yield 'between of a float' => ['between', Rule::float()->between(2.0, 3.0), 1.0];
-        yield 'between of a decimal' => ['between', Rule::decimal(5, 2)->between(2, 3), '1'];
-        yield 'before a date' => ['before', Rule::date()->before($day), '2026-01-02'];
-        yield 'before a time' => ['before', Rule::time()->before($noon), '12:00'];
-        yield 'beforeOrEqual a date' => ['beforeOrEqual', Rule::date()->beforeOrEqual($day), '2026-01-03'];
-        yield 'beforeOrEqual a time' => ['beforeOrEqual', Rule::time()->beforeOrEqual($noon), '13:00'];
-        yield 'after a date' => ['after', Rule::date()->after($day), '2026-01-02'];
-        yield 'after a time' => ['after', Rule::time()->after($noon), '12:00'];
-        yield 'afterOrEqual a date' => ['afterOrEqual', Rule::date()->afterOrEqual($day), '2026-01-01'];
-        yield 'afterOrEqual a time' => ['afterOrEqual', Rule::time()->afterOrEqual($noon), '11:00'];
-        yield 'beforeNow' => ['beforeNow', Rule::date()->beforeNow(), '2026-01-02'];
-        yield 'beforeOrEqualNow' => ['beforeOrEqualNow', Rule::date()->beforeOrEqualNow(), '2026-01-03'];
-        yield 'afterNow' => ['afterNow', Rule::date()->afterNow(), '2026-01-02'];
-        yield 'afterOrEqualNow' => ['afterOrEqualNow', Rule::date()->afterOrEqualNow(), '2026-01-01'];
-        yield 'beforeField' => ['beforeField', Rule::date()->beforeField('day'), '2026-01-02'];
-        yield 'beforeOrEqualField' => ['beforeOrEqualField', Rule::date()->beforeOrEqualField('day'), '2026-01-03'];
-        yield 'afterField' => ['afterField', Rule::date()->afterField('day'), '2026-01-02'];
-        yield 'afterOrEqualField' => ['afterOrEqualField', Rule::date()->afterOrEqualField('day'), '2026-01-01'];
-        yield 'maxSize' => ['maxSize', Rule::file()->maxSize(1), new UploadedFile(Stream::create('xx'), 2, \UPLOAD_ERR_OK)];
-        yield 'mimeTypes' => ['mimeTypes', Rule::file()->mimeTypes(['image/png']), new UploadedFile(Stream::create('xx'), 2, \UPLOAD_ERR_OK)];
-        yield 'minCount' => ['minCount', Rule::array()->minCount(2), ['x']];
-        yield 'maxCount' => ['maxCount', Rule::array()->maxCount(1), ['x', 'y']];
-        yield 'betweenCount' => ['betweenCount', Rule::array()->betweenCount(2, 3), ['x']];
-        yield 'exactCount' => ['exactCount', Rule::array()->exactCount(2), ['x']];
-        yield 'distinct' => ['distinct', Rule::array()->distinct(), ['x', 'x']];
-        yield 'same' => ['same', $other->same('other'), 'y'];
-        yield 'different' => ['different', $other->different('other'), 'x'];
-        yield 'requiredWith' => ['requiredWith', Rule::string()->requiredWith('other'), null];
-        yield 'requiredIf' => ['requiredIf', Rule::string()->requiredIf('other', 'x'), null];
+        return Rule::string()->maxLength(9, unit: LengthUnit::Codepoints);
     }
 
     /**
-     * @param FieldRule<covariant mixed, mixed> $declared
+     * @return iterable<string, array{string, Closure(): FieldRule<covariant mixed, mixed>, mixed}>
+     */
+    public static function failures(): iterable
+    {
+        $day  = new DateTimeImmutable('2026-01-02T00:00:00Z');
+        $noon = TimeOfDay::of(12, 0);
+
+        yield 'required' => ['required', static fn (): FieldRule => Rule::string()->required(), null];
+        yield 'string' => ['string', static fn (): FieldRule => Rule::string(), []];
+        yield 'int' => ['int', static fn (): FieldRule => Rule::int(), 'x'];
+        yield 'float' => ['float', static fn (): FieldRule => Rule::float(), 'x'];
+        yield 'bool' => ['bool', static fn (): FieldRule => Rule::bool(), 'x'];
+        yield 'decimal' => ['decimal', static fn (): FieldRule => Rule::decimal(5, 2), 'x'];
+        yield 'enum' => ['enum', static fn (): FieldRule => Rule::enum(LengthUnit::class), 'x'];
+        yield 'date' => ['date', static fn (): FieldRule => Rule::date(), 'x'];
+        yield 'dateTime' => ['dateTime', static fn (): FieldRule => Rule::dateTime(), 'x'];
+        yield 'time' => ['time', static fn (): FieldRule => Rule::time(), 'x'];
+        yield 'file' => ['file', Rule::file(...), 'x'];
+        yield 'upload' => ['upload', Rule::file(...), new UploadedFile(Stream::create(''), 0, \UPLOAD_ERR_PARTIAL)];
+        yield 'array' => ['array', static fn (): FieldRule => Rule::array(), 'x'];
+        yield 'minLength' => ['minLength', static fn (): FieldRule => Rule::string()->minLength(2), 'x'];
+        yield 'maxLength' => ['maxLength', static fn (): FieldRule => Rule::string()->maxLength(1), 'xx'];
+        yield 'exactLength' => ['exactLength', static fn (): FieldRule => Rule::string()->exactLength(2), 'x'];
+        yield 'blockSize' => ['blockSize', static fn (): FieldRule => Rule::string()->blockSize(2), 'x'];
+        yield 'regex' => ['regex', static fn (): FieldRule => Rule::string()->regex('/y/'), 'x'];
+        yield 'in of a string' => ['in', static fn (): FieldRule => Rule::string()->in(['y']), 'x'];
+        yield 'in of an int' => ['in', static fn (): FieldRule => Rule::int()->in([1]), 2];
+        yield 'in of a float' => ['in', static fn (): FieldRule => Rule::float()->in([1.0]), 2.0];
+        yield 'in of an enum' => ['in', static fn (): FieldRule => Rule::enum(LengthUnit::class)->in([LengthUnit::Bytes]), 'graphemes'];
+        yield 'notIn of a string' => ['notIn', static fn (): FieldRule => Rule::string()->notIn(['x']), 'x'];
+        yield 'notIn of an int' => ['notIn', static fn (): FieldRule => Rule::int()->notIn([1]), 1];
+        yield 'notIn of a float' => ['notIn', static fn (): FieldRule => Rule::float()->notIn([1.0]), 1.0];
+        yield 'notIn of an enum' => ['notIn', static fn (): FieldRule => Rule::enum(LengthUnit::class)->notIn([LengthUnit::Bytes]), 'bytes'];
+        yield 'notContains' => ['notContains', static fn (): FieldRule => Rule::string()->notContains(['x']), 'x'];
+        yield 'notContainsField' => ['notContainsField', static fn (): FieldRule => self::bounded()->notContainsField('other'), 'axb'];
+        yield 'chars' => ['chars', static fn (): FieldRule => Rule::string()->chars([Chars::Numeric]), 'x'];
+        yield 'notChars' => ['notChars', static fn (): FieldRule => Rule::string()->notChars([Chars::Alpha]), 'x'];
+        yield 'minCharClasses' => ['minCharClasses', static fn (): FieldRule => Rule::string()->minCharClasses(2, [Chars::Alpha, Chars::Numeric]), 'x'];
+        yield 'combiningRun' => ['combiningRun', static fn (): FieldRule => Rule::string()->chars([Chars::Alpha]), 'x' . str_repeat("\u{301}", 31)];
+        yield 'email' => ['email', static fn (): FieldRule => Rule::string()->email(), 'x'];
+        yield 'url' => ['url', static fn (): FieldRule => Rule::string()->url(), 'x'];
+        yield 'ip' => ['ip', static fn (): FieldRule => Rule::string()->ip(), 'x'];
+        yield 'min of an int' => ['min', static fn (): FieldRule => Rule::int()->min(2), 1];
+        yield 'min of a float' => ['min', static fn (): FieldRule => Rule::float()->min(2.0), 1.0];
+        yield 'min of a decimal' => ['min', static fn (): FieldRule => Rule::decimal(5, 2)->min(2), '1'];
+        yield 'max of an int' => ['max', static fn (): FieldRule => Rule::int()->max(2), 3];
+        yield 'max of a float' => ['max', static fn (): FieldRule => Rule::float()->max(2.0), 3.0];
+        yield 'max of a decimal' => ['max', static fn (): FieldRule => Rule::decimal(5, 2)->max(2), '3'];
+        yield 'between of an int' => ['between', static fn (): FieldRule => Rule::int()->between(2, 3), 1];
+        yield 'between of a float' => ['between', static fn (): FieldRule => Rule::float()->between(2.0, 3.0), 1.0];
+        yield 'between of a decimal' => ['between', static fn (): FieldRule => Rule::decimal(5, 2)->between(2, 3), '1'];
+        yield 'before a date' => ['before', static fn (): FieldRule => Rule::date()->before($day), '2026-01-02'];
+        yield 'before a time' => ['before', static fn (): FieldRule => Rule::time()->before($noon), '12:00'];
+        yield 'beforeOrEqual a date' => ['beforeOrEqual', static fn (): FieldRule => Rule::date()->beforeOrEqual($day), '2026-01-03'];
+        yield 'beforeOrEqual a time' => ['beforeOrEqual', static fn (): FieldRule => Rule::time()->beforeOrEqual($noon), '13:00'];
+        yield 'after a date' => ['after', static fn (): FieldRule => Rule::date()->after($day), '2026-01-02'];
+        yield 'after a time' => ['after', static fn (): FieldRule => Rule::time()->after($noon), '12:00'];
+        yield 'afterOrEqual a date' => ['afterOrEqual', static fn (): FieldRule => Rule::date()->afterOrEqual($day), '2026-01-01'];
+        yield 'afterOrEqual a time' => ['afterOrEqual', static fn (): FieldRule => Rule::time()->afterOrEqual($noon), '11:00'];
+        yield 'beforeNow' => ['beforeNow', static fn (): FieldRule => Rule::date()->beforeNow(), '2026-01-02'];
+        yield 'beforeOrEqualNow' => ['beforeOrEqualNow', static fn (): FieldRule => Rule::date()->beforeOrEqualNow(), '2026-01-03'];
+        yield 'afterNow' => ['afterNow', static fn (): FieldRule => Rule::date()->afterNow(), '2026-01-02'];
+        yield 'afterOrEqualNow' => ['afterOrEqualNow', static fn (): FieldRule => Rule::date()->afterOrEqualNow(), '2026-01-01'];
+        yield 'beforeField' => ['beforeField', static fn (): FieldRule => Rule::date()->beforeField('day'), '2026-01-02'];
+        yield 'beforeOrEqualField' => ['beforeOrEqualField', static fn (): FieldRule => Rule::date()->beforeOrEqualField('day'), '2026-01-03'];
+        yield 'afterField' => ['afterField', static fn (): FieldRule => Rule::date()->afterField('day'), '2026-01-02'];
+        yield 'afterOrEqualField' => ['afterOrEqualField', static fn (): FieldRule => Rule::date()->afterOrEqualField('day'), '2026-01-01'];
+        yield 'maxSize' => ['maxSize', static fn (): FieldRule => Rule::file()->maxSize(1), new UploadedFile(Stream::create('xx'), 2, \UPLOAD_ERR_OK)];
+        yield 'mimeTypes' => ['mimeTypes', static fn (): FieldRule => Rule::file()->mimeTypes(['image/png']), new UploadedFile(Stream::create('xx'), 2, \UPLOAD_ERR_OK)];
+        yield 'minCount' => ['minCount', static fn (): FieldRule => Rule::array()->minCount(2), ['x']];
+        yield 'maxCount' => ['maxCount', static fn (): FieldRule => Rule::array()->maxCount(1), ['x', 'y']];
+        yield 'betweenCount' => ['betweenCount', static fn (): FieldRule => Rule::array()->betweenCount(2, 3), ['x']];
+        yield 'exactCount' => ['exactCount', static fn (): FieldRule => Rule::array()->exactCount(2), ['x']];
+        yield 'distinct' => ['distinct', static fn (): FieldRule => Rule::array()->distinct(), ['x', 'x']];
+        yield 'same' => ['same', static fn (): FieldRule => self::bounded()->same('other'), 'y'];
+        yield 'different' => ['different', static fn (): FieldRule => self::bounded()->different('other'), 'x'];
+        yield 'requiredWith' => ['requiredWith', static fn (): FieldRule => Rule::string()->requiredWith('other'), null];
+        yield 'requiredIf' => ['requiredIf', static fn (): FieldRule => Rule::string()->requiredIf('other', 'x'), null];
+    }
+
+    /**
+     * @param Closure(): FieldRule<covariant mixed, mixed> $declare
      */
     #[DataProvider('failures')]
-    public function testMessageCanUseExactlyTheLabelAndTheParametersTheRuleReports(string $rule, FieldRule $declared, mixed $value): void
+    public function testMessageCanUseExactlyTheLabelAndTheParametersTheRuleReports(string $rule, Closure $declare, mixed $value): void
     {
-        $error = self::onlyError($declared, $value);
+        $error = self::onlyError($declare(), $value);
         $this->assertSame($rule, $error->rule);
 
         $e = $this->assertThrows(InvalidArgumentException::class, static fn () => ValidationMessages::assertRuleMessage($rule, '{nope}'));
