@@ -492,8 +492,9 @@ final class Config
         $key     = $prefix . $segment;
         $current = $items[$segment] ?? null;
 
-        // A file that returns an empty array adds nothing, so it leaves even
-        // a scalar the other files wrote in place.
+        // A file that returns an empty array leaves what other files of the
+        // directory wrote under its key, even a scalar; it writes [] only where
+        // nothing is.
         if ($rest === [] && $value === []) {
             $items[$segment] = $current ?? [];
 

@@ -434,6 +434,36 @@ final class ApplicationTest extends TestCase
         $this->assertSame('test-id', $response->getHeaderLine('X-Request-Id'));
     }
 
+    public function testAnEnvironmentOverrideReplacesTheGlobalMiddleware(): void
+    {
+        $this->writeConfig('middleware.php', '<?php return [];');
+        mkdir($this->tmpDir . '/config/production');
+        $this->writeConfig('production/middleware.php', '<?php return [\Sloop\Tests\Unit\Foundation\Stub\XRequestIdMiddleware::class];');
+        $this->writeRoutes('<?php
+            $router->get("/health", \Sloop\Tests\Unit\Foundation\Stub\HealthController::class, "check");
+        ');
+
+        $original = getenv('APP_ENV');
+        putenv('APP_ENV=production');
+        try {
+            $app = new Application($this->tmpDir);
+        } finally {
+            putenv($original === false ? 'APP_ENV' : 'APP_ENV=' . $original);
+        }
+        $response = $app->run($this->createRequest('GET', '/health'));
+
+        $this->assertSame('test-id', $response->getHeaderLine('X-Request-Id'));
+    }
+
+    public function testBootFailsForGlobalMiddlewareSplitIntoADottedFile(): void
+    {
+        $this->writeConfig('middleware.extra.php', '<?php return [\Sloop\Tests\Unit\Foundation\Stub\XRequestIdMiddleware::class];');
+
+        $e = $this->assertThrows(InvalidConfigException::class, fn () => new Application($this->tmpDir));
+
+        $this->assertSame('Config middleware must list middleware class names; the entry at key extra is array.', $e->getMessage());
+    }
+
     public function testRouteLevelMiddlewareIsExecuted(): void
     {
         $this->writeRoutes('<?php
@@ -1031,7 +1061,7 @@ final class ApplicationTest extends TestCase
         $this->assertSame(500, $response->getStatusCode());
         $this->assertStringContainsString('Server Error', (string) $response->getBody());
         $this->assertTrue($handler->hasCriticalThatContains(
-            'Middleware in config/middleware.php cannot be resolved: App\\NoSuchMiddleware',
+            'Middleware in the middleware config cannot be resolved: App\\NoSuchMiddleware',
         ));
         $this->assertInstanceOf(InvalidConfigException::class, $handler->getRecords()[0]->context['exception'] ?? null);
     }

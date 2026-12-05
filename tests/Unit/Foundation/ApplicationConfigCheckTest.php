@@ -244,11 +244,11 @@ final class ApplicationConfigCheckTest extends TestCase
 
         yield 'middleware entry that is not a string' => [
             'middleware.php', '[\Sloop\Tests\Unit\Foundation\Stub\XRequestIdMiddleware::class, 42]',
-            InvalidConfigException::class, 'config/middleware.php must list middleware class names; the entry at key 1 is int.',
+            InvalidConfigException::class, 'Config middleware must list middleware class names; the entry at key 1 is int.',
         ];
         yield 'middleware entry that is null' => [
             'middleware.php', '[null]',
-            InvalidConfigException::class, 'config/middleware.php must list middleware class names; the entry at key 0 is null.',
+            InvalidConfigException::class, 'Config middleware must list middleware class names; the entry at key 0 is null.',
         ];
     }
 
