@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Unit\Config;
 
+use ArrayObject;
 use Closure;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -204,6 +205,88 @@ final class ConfigTest extends TestCase
         });
     }
 
+    /**
+     * @return array<string, array{Closure(): mixed}>
+     */
+    public static function readThroughScalarProvider(): array
+    {
+        return [
+            'get()'       => [static fn (): mixed => Config::get('database.host.port', 3306)],
+            'getString()' => [static fn (): mixed => Config::getString('database.host.port', 'fallback')],
+            'getInt()'    => [static fn (): mixed => Config::getInt('database.host.port', 3306)],
+            'getFloat()'  => [static fn (): mixed => Config::getFloat('database.host.port', 1.5)],
+            'getBool()'   => [static fn (): mixed => Config::getBool('database.host.port', true)],
+        ];
+    }
+
+    /**
+     * @param Closure(): mixed $read
+     */
+    #[DataProvider('readThroughScalarProvider')]
+    public function testReadingAKeyUnderAScalarThrows(Closure $read): void
+    {
+        Config::load($this->fixturesPath);
+
+        $e = $this->assertThrows(InvalidConfigException::class, $read);
+
+        $this->assertSame(InvalidConfigException::class, $e::class);
+        $this->assertSame('Config database.host must be an array to read a key under it, string given.', $e->getMessage());
+    }
+
+    public function testReadingAKeyUnderAScalarNamesOnlyTheScalarInTheMessage(): void
+    {
+        Config::load($this->fixturesPath);
+
+        $e = $this->assertThrows(
+            InvalidConfigException::class,
+            static fn (): mixed => Config::get('database.host.typed.by.a.visitor'),
+        );
+
+        $this->assertSame('Config database.host must be an array to read a key under it, string given.', $e->getMessage());
+    }
+
+    public function testReadingAKeyUnderAnObjectOrABoolThrows(): void
+    {
+        Config::load($this->fixturesPath);
+
+        Config::withConfig(['app.mailer' => new ArrayObject(['host' => 'smtp'])], function (): void {
+            $e = $this->assertThrows(InvalidConfigException::class, static fn (): mixed => Config::get('app.mailer.host'));
+            $this->assertSame('Config app.mailer must be an array to read a key under it, ArrayObject given.', $e->getMessage());
+        });
+
+        $e = $this->assertThrows(InvalidConfigException::class, static fn (): mixed => Config::getString('database.pooling.mode'));
+        $this->assertSame('Config database.pooling must be an array to read a key under it, bool given.', $e->getMessage());
+    }
+
+    public function testReadingAKeyUnderNullReturnsTheDefault(): void
+    {
+        Config::load($this->fixturesPath);
+
+        Config::withConfig(['database.unset' => null], function (): void {
+            $this->assertSame('fallback', Config::get('database.unset.port', 'fallback'));
+            $this->assertSame('fallback', Config::getString('database.unset.port', 'fallback'));
+            $this->assertSame(7, Config::getInt('database.unset.port', 7));
+            $this->assertSame(1.5, Config::getFloat('database.unset.port', 1.5));
+            $this->assertTrue(Config::getBool('database.unset.port', true));
+        });
+    }
+
+    public function testReadingAKeyUnderAnEnvironmentOverrideThatIsNullReturnsTheDefault(): void
+    {
+        Config::load(__DIR__ . '/fixtures-intermediate', 'production');
+
+        $this->assertSame('fallback', Config::getString('security.csrf.origin', 'fallback'));
+        $this->assertFalse(Config::has('security.csrf.origin'));
+    }
+
+    public function testATopLevelKeyWithADotIsReadBeforeTheKeyIsSplit(): void
+    {
+        Config::load(__DIR__ . '/fixtures-intermediate');
+
+        $this->assertSame(['from' => 'noreply@example.com'], Config::get('app.mail'));
+        $this->assertTrue(Config::has('app.mail'));
+    }
+
     public function testGetIntReturnsIntValue(): void
     {
         Config::load($this->fixturesPath);
@@ -277,6 +360,19 @@ final class ConfigTest extends TestCase
 
         $this->assertFalse(Config::has('nonexistent'));
         $this->assertFalse(Config::has('app.missing'));
+    }
+
+    public function testHasReturnsFalseForAKeyUnderAScalarOrNull(): void
+    {
+        Config::load($this->fixturesPath);
+
+        $this->assertFalse(Config::has('database.host.port'));
+        $this->assertFalse(Config::has('database.pooling.mode'));
+
+        Config::withConfig(['database.unset' => null], function (): void {
+            $this->assertTrue(Config::has('database.unset'));
+            $this->assertFalse(Config::has('database.unset.port'));
+        });
     }
 
     // ---------------------------------------------------------------
