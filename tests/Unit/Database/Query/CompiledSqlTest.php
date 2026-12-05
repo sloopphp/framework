@@ -23,7 +23,7 @@ final class CompiledSqlTest extends TestCase
     {
         $this->assertSame(
             [1, 1.5, 'x', true, null],
-            (new CompiledSql('SELECT ?, ?, ?, ?, ?', [1, 1.5, 'x', true, null]))->bindings,
+            new CompiledSql('SELECT ?, ?, ?, ?, ?', [1, 1.5, 'x', true, null])->bindings,
         );
     }
 

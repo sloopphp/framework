@@ -172,7 +172,7 @@ final class SelectSpecTest extends TestCase
 
     public function testAcceptsAZeroLimit(): void
     {
-        $this->assertSame(0, (new SelectSpec(from: 'users', limit: 0))->limit);
+        $this->assertSame(0, new SelectSpec(from: 'users', limit: 0)->limit);
     }
 
     public function testAcceptsAZeroOffset(): void

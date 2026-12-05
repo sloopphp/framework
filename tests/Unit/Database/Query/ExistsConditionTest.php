@@ -37,17 +37,17 @@ final class ExistsConditionTest extends TestCase
 
     public function testAsksWhetherARowExistsUnlessToldOtherwise(): void
     {
-        $this->assertFalse((new ExistsCondition($this->query))->negated);
+        $this->assertFalse(new ExistsCondition($this->query)->negated);
     }
 
     public function testKeepsTheNegation(): void
     {
-        $this->assertTrue((new ExistsCondition($this->query, negated: true))->negated);
+        $this->assertTrue(new ExistsCondition($this->query, negated: true)->negated);
     }
 
     public function testDefaultsToAndSoConditionsNarrowTheResult(): void
     {
-        $this->assertSame(Conjunction::And, (new ExistsCondition($this->query))->conjunction);
+        $this->assertSame(Conjunction::And, new ExistsCondition($this->query)->conjunction);
     }
 
     public function testKeepsTheGivenConjunction(): void
