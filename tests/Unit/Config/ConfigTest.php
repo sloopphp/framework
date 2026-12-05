@@ -279,12 +279,92 @@ final class ConfigTest extends TestCase
         $this->assertFalse(Config::has('security.csrf.origin'));
     }
 
-    public function testATopLevelKeyWithADotIsReadBeforeTheKeyIsSplit(): void
-    {
-        Config::load(__DIR__ . '/fixtures-intermediate');
+    // ---------------------------------------------------------------
+    // dotted file names
+    // ---------------------------------------------------------------
 
-        $this->assertSame(['from' => 'noreply@example.com'], Config::get('app.mail'));
-        $this->assertTrue(Config::has('app.mail'));
+    public function testADottedFileNameIsNestedUnderTheKeysItNames(): void
+    {
+        // glob() returns app.mail.php before app.php; the result must not
+        // depend on that order.
+        Config::load(__DIR__ . '/fixtures-dotted/nested');
+
+        $this->assertSame(
+            ['host' => 'smtp.example.com', 'from' => 'noreply@example.com', 'queue' => ['name' => 'mail']],
+            Config::get('app.mail'),
+        );
+        $this->assertSame('Sloop', Config::get('app.name'));
+        $this->assertSame('file', Config::get('cache.store.driver'));
+        $this->assertSame(['app', 'cache'], array_keys(Config::all()));
+    }
+
+    public function testWithConfigOverridesAValueFromADottedFileName(): void
+    {
+        Config::load(__DIR__ . '/fixtures-dotted/nested');
+
+        Config::withConfig(['app.mail' => ['from' => 'test@example.com']], function (): void {
+            $this->assertSame(['from' => 'test@example.com'], Config::get('app.mail'));
+        });
+        Config::withConfig(['app.mail.from' => 'test@example.com'], function (): void {
+            $this->assertSame('test@example.com', Config::getString('app.mail.from'));
+            $this->assertSame('smtp.example.com', Config::getString('app.mail.host'));
+        });
+    }
+
+    public function testAnEnvironmentOverrideInADottedFileNameMergesIntoTheBase(): void
+    {
+        Config::load(__DIR__ . '/fixtures-dotted/nested', 'production');
+
+        $this->assertSame('ops@example.com', Config::get('app.mail.from'));
+        $this->assertSame('smtp.example.com', Config::get('app.mail.host'));
+    }
+
+    public function testDottedFileNamesMergeNestedArraysAndTreatNullAsNotWritten(): void
+    {
+        Config::load(__DIR__ . '/fixtures-dotted/deep-merge');
+
+        $this->assertSame(
+            ['from' => 'app@example.com', 'options' => ['tls' => true, 'port' => 587]],
+            Config::get('app.mail'),
+        );
+    }
+
+    public function testADottedFileNameFillsAKeyThatIsNull(): void
+    {
+        Config::load(__DIR__ . '/fixtures-dotted/null-prefix');
+
+        $this->assertSame(['from' => 'mail@example.com'], Config::get('app.mail'));
+    }
+
+    /**
+     * @return array<string, array{string, string|null, string}>
+     */
+    public static function dottedFileNameErrorProvider(): array
+    {
+        $dir = __DIR__ . '/fixtures-dotted';
+
+        return [
+            'the same key in two files'            => ['leaf-conflict', null, 'Config app.mail.from is written in two files; ' . $dir . '/leaf-conflict/app.mail.php writes it again.'],
+            'the same key in two environment files' => ['env-conflict', 'production', 'Config app.mail.from is written in two files; ' . $dir . '/env-conflict/production/app.mail.php writes it again.'],
+            'a key under a scalar'                 => ['scalar-prefix', null, 'Config app.mail is not an array, so ' . $dir . '/scalar-prefix/app.mail.php cannot add keys under it.'],
+            'an empty segment'                     => ['empty-segment', null, 'Config file name must be dot-separated names that are neither empty nor only digits: ' . $dir . '/empty-segment/mail..php'],
+            'a segment of only digits'             => ['numeric-segment', null, 'Config file name must be dot-separated names that are neither empty nor only digits: ' . $dir . '/numeric-segment/app.0.php'],
+            'a name of only digits'                => ['numeric-top', null, 'Config file name must be dot-separated names that are neither empty nor only digits: ' . $dir . '/numeric-top/0.php'],
+        ];
+    }
+
+    #[DataProvider('dottedFileNameErrorProvider')]
+    public function testLoadThrowsForADottedFileNameThatCannotBeNested(string $fixture, ?string $environment, string $message): void
+    {
+        $e = $this->assertThrows(
+            InvalidConfigException::class,
+            static function () use ($fixture, $environment): void {
+                Config::load(__DIR__ . '/fixtures-dotted/' . $fixture, $environment);
+            },
+        );
+
+        $this->assertSame(InvalidConfigException::class, $e::class);
+        $this->assertSame($message, $e->getMessage());
     }
 
     public function testGetIntReturnsIntValue(): void
