@@ -266,8 +266,9 @@ final class Config
      * Check if a configuration key exists.
      *
      * Returns false, without throwing, when a segment before the last one
-     * holds a value that is not an array (where get() throws), so a key
-     * built from a request can be checked before it is read.
+     * holds a value that is not an array (get() returns the default for a
+     * null there and throws for anything else), so a key built from a
+     * request can be checked before it is read.
      *
      * @param  string $key Dot-notated configuration key
      * @return bool
