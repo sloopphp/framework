@@ -572,7 +572,7 @@ final class Application implements RequestHandlerInterface
      * Load configuration files if the config directory exists.
      *
      * @return void
-     * @throws InvalidConfigException If a config file does not return an array, APP_ENV is not a valid environment name, or an environment override differs in shape from the base
+     * @throws InvalidConfigException If a config file does not return an array, a config file name has a segment that is empty, only digits or an integer key, two files of the same directory write the same key, a list and an array with string keys meet under one key in two files, a file name puts keys under a value that is not an array with string keys, APP_ENV is not a valid environment name, or an environment override differs in shape from the base
      * @throws \LogicException        If the config is already loaded
      * @throws \RuntimeException      If the config directory cannot be scanned
      */
