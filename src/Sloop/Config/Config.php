@@ -101,13 +101,45 @@ final class Config
      * calling code receives a concrete type instead of propagating `mixed`
      * into the application layer.
      *
-     * @param  string $key     Dot-notated configuration key (e.g. 'database.host')
-     * @param  mixed  $default Value to return if the key does not exist
+     * A key that exists at the top level as written, dots included, is read
+     * before the key is split at its dots. Reading under a value that is
+     * neither an array nor null ('database.url.port' where 'database.url' is
+     * a string) throws, because the config holds something other than what
+     * the key expects; a null on the way counts as a missing key. The
+     * message names that value's key and type, not the rest of the key,
+     * which may come from a request.
+     *
+     * @param  string                 $key     Dot-notated configuration key (e.g. 'database.host')
+     * @param  mixed                  $default Value to return if the key does not exist
      * @return mixed
+     * @throws InvalidConfigException If a segment before the last one holds a value that is neither an array nor null
      */
     public static function get(string $key, mixed $default = null): mixed
     {
-        return Arr::get(self::getInstance()->items, $key, $default);
+        $value = self::getInstance()->items;
+        if (\array_key_exists($key, $value)) {
+            return $value[$key];
+        }
+
+        $segments = explode('.', $key);
+        foreach ($segments as $depth => $segment) {
+            if ($value === null) {
+                return $default;
+            }
+            if (!\is_array($value)) {
+                throw new InvalidConfigException(
+                    'Config ' . implode('.', \array_slice($segments, 0, $depth))
+                    . ' must be an array to read a key under it, ' . get_debug_type($value) . ' given.'
+                );
+            }
+            if (!\array_key_exists($segment, $value)) {
+                return $default;
+            }
+
+            $value = $value[$segment];
+        }
+
+        return $value;
     }
 
     /**
@@ -120,7 +152,7 @@ final class Config
      * @param  string                 $key     Dot-notated configuration key
      * @param  string                 $default Value to return if the key is missing or its value is null
      * @return string
-     * @throws InvalidConfigException If the value is neither null nor a string
+     * @throws InvalidConfigException If the value is neither null nor a string, or a segment before the last one holds a value that is neither an array nor null
      */
     public static function getString(string $key, string $default = ''): string
     {
@@ -146,7 +178,7 @@ final class Config
      * @param  string                 $key     Dot-notated configuration key
      * @param  int                    $default Value to return if the key is missing or its value is null
      * @return int
-     * @throws InvalidConfigException If the value is neither null nor an int
+     * @throws InvalidConfigException If the value is neither null nor an int, or a segment before the last one holds a value that is neither an array nor null
      */
     public static function getInt(string $key, int $default = 0): int
     {
@@ -171,7 +203,7 @@ final class Config
      * @param  string                 $key     Dot-notated configuration key
      * @param  float                  $default Value to return if the key is missing or its value is null
      * @return float
-     * @throws InvalidConfigException If the value is neither null, a float nor an int
+     * @throws InvalidConfigException If the value is neither null, a float nor an int, or a segment before the last one holds a value that is neither an array nor null
      */
     public static function getFloat(string $key, float $default = 0.0): float
     {
@@ -197,7 +229,7 @@ final class Config
      * @param  string                 $key     Dot-notated configuration key
      * @param  bool                   $default Value to return if the key is missing or its value is null
      * @return bool
-     * @throws InvalidConfigException If the value is neither null nor a bool
+     * @throws InvalidConfigException If the value is neither null nor a bool, or a segment before the last one holds a value that is neither an array nor null
      */
     public static function getBool(string $key, bool $default = false): bool
     {
@@ -232,6 +264,11 @@ final class Config
 
     /**
      * Check if a configuration key exists.
+     *
+     * Returns false, without throwing, when a segment before the last one
+     * holds a value that is not an array (get() returns the default for a
+     * null there and throws for anything else), so a key built from a
+     * request can be checked before it is read.
      *
      * @param  string $key Dot-notated configuration key
      * @return bool
