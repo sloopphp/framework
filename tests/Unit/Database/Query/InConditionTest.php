@@ -23,17 +23,17 @@ final class InConditionTest extends TestCase
 
     public function testTestsForMembershipUnlessToldOtherwise(): void
     {
-        $this->assertFalse((new InCondition('status', ['active']))->negated);
+        $this->assertFalse(new InCondition('status', ['active'])->negated);
     }
 
     public function testKeepsTheNegation(): void
     {
-        $this->assertTrue((new InCondition('status', ['active'], negated: true))->negated);
+        $this->assertTrue(new InCondition('status', ['active'], negated: true)->negated);
     }
 
     public function testDefaultsToAndSoConditionsNarrowTheResult(): void
     {
-        $this->assertSame(Conjunction::And, (new InCondition('status', ['active']))->conjunction);
+        $this->assertSame(Conjunction::And, new InCondition('status', ['active'])->conjunction);
     }
 
     public function testKeepsTheGivenConjunction(): void
@@ -47,7 +47,7 @@ final class InConditionTest extends TestCase
     {
         $expression = Expression::of('NOW()');
 
-        $this->assertSame([$expression], (new InCondition('created_at', [$expression]))->values);
+        $this->assertSame([$expression], new InCondition('created_at', [$expression])->values);
     }
 
     public function testReindexesTheValuesSoTheirOrderMatchesThePlaceholders(): void
