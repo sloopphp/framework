@@ -447,9 +447,11 @@ final class Config
             }
             $byKey[] = [$segments, $file];
         }
-        // Only the number of segments decides the order. Two names with the
-        // same number of segments never write under each other's keys, so
-        // their order changes neither the result nor which file an error names.
+        // Only the number of segments decides the order. Names with the same
+        // number of segments never write under each other's keys, so their
+        // order does not change the result. Which file an error names can
+        // depend on it; that order is glob()'s sorted one, which usort() keeps
+        // because it is stable.
         usort($byKey, static fn (array $a, array $b): int => \count($a[0]) <=> \count($b[0]));
 
         foreach ($byKey as [$segments, $file]) {
@@ -483,12 +485,20 @@ final class Config
      * @param  string                  $file    Path of the file, for the exception message
      * @param  string                  $prefix  Dot-notated key of $items, empty at the top
      * @return array<array-key, mixed>
-     * @throws InvalidConfigException  If a key on the way is not an array with string keys, or the file writes a key another file already wrote
+     * @throws InvalidConfigException  If a key on the way is not an array with string keys, the file writes a key another file already wrote, or a list and an array with string keys meet under one key
      */
     private static function mergeFile(array $items, string $segment, array $rest, array $value, string $file, string $prefix): array
     {
         $key     = $prefix . $segment;
         $current = $items[$segment] ?? null;
+
+        // A file that returns an empty array adds nothing, so it leaves even
+        // a scalar the other files wrote in place.
+        if ($rest === [] && $value === []) {
+            $items[$segment] = $current ?? [];
+
+            return $items;
+        }
 
         if ($current !== null && !\is_array($current)) {
             throw new InvalidConfigException(
@@ -535,7 +545,7 @@ final class Config
         if ($current === null || $current === []) {
             return $value ?? $current;
         }
-        if ($value === null) {
+        if ($value === null || $value === []) {
             return $current;
         }
         if (!\is_array($current) || !\is_array($value)) {

@@ -336,6 +336,20 @@ final class ConfigTest extends TestCase
         $this->assertSame(['admin' => 'b@example.com'], Config::get('app.mail.to'));
     }
 
+    public function testAnEmptyArrayInALaterFileKeepsTheValueOfAnother(): void
+    {
+        // app.mail.php writes [] over a map, a list and a scalar; app.cache.php
+        // returns [] under a scalar; app.queue.php returns [] where nothing is.
+        Config::load(__DIR__ . '/fixtures-dotted/empty-later');
+
+        $this->assertSame(
+            ['to' => ['admin' => 'a@example.com'], 'cc' => ['b@example.com'], 'host' => 'smtp.example.com'],
+            Config::get('app.mail'),
+        );
+        $this->assertSame('file', Config::get('app.cache'));
+        $this->assertSame([], Config::get('app.queue'));
+    }
+
     public function testADottedFileNameFillsAKeyThatIsNull(): void
     {
         Config::load(__DIR__ . '/fixtures-dotted/null-prefix');
