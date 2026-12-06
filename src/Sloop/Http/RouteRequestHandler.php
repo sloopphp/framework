@@ -74,7 +74,7 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @param  ServerRequestInterface   $request PSR-7 request as passed through the route middleware chain
      * @return ResponseInterface
      * @throws RuntimeException         If validating a ValidatedRequest fails the way Validator::validate() describes
-     * @throws LogicException           If the controller cannot be resolved as an object, the action method cannot be reflected, the entry registered as the clock is not one, a parameter of the action or of a ValidatedRequest's rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, a ValidatedRequest subclass the action takes is declared wrongly (see ValidatedRequest), or the parsed body is not an array
+     * @throws LogicException           If the controller cannot be resolved as an object, the action method cannot be reflected, the entry registered as the clock is not one, a parameter of the action or of a ValidatedRequest's rules() of a single class type (the Request, a ValidatedRequest subclass, an enum, an interface or a class) has the name of a route parameter, rules() asks for the Request, a ValidatedRequest or a ServerRequestInterface, a parameter of the action or of a ValidatedRequest's rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, a ValidatedRequest subclass the action takes is declared wrongly (see ValidatedRequest), or the parsed body is not an array
      * @throws UnexpectedValueException If a sanitizer closure or a closure given to using() of a ValidatedRequest rule returns the wrong type
      * @throws InvalidArgumentException If the Validator refuses the rules of a ValidatedRequest subclass, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
      * @throws EntryNotFoundException   If the controller, or the class type of a parameter of the action or of a ValidatedRequest's rules(), is neither registered in the container nor an instantiable class
@@ -119,7 +119,7 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @param  Request                             $sloopRequest Sloop request wrapping the current PSR-7 request
      * @return array<int, mixed>|ResponseInterface Positional arguments for the action, the 404 response when an int, float or bool route parameter cannot be read as that type, or the 400 / 422 response when a ValidatedRequest's input is refused
      * @throws RuntimeException                    If validating a ValidatedRequest fails the way Validator::validate() describes
-     * @throws LogicException                      If the action method cannot be reflected, the entry registered as the clock is not one, a parameter of the action or of a ValidatedRequest's rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, a ValidatedRequest subclass is declared wrongly (see ValidatedRequest), or the parsed body is not an array
+     * @throws LogicException                      If the action method cannot be reflected, the entry registered as the clock is not one, a parameter of the action or of a ValidatedRequest's rules() of a single class type (the Request, a ValidatedRequest subclass, an enum, an interface or a class) has the name of a route parameter, rules() asks for the Request, a ValidatedRequest or a ServerRequestInterface, a parameter of the action or of a ValidatedRequest's rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, a ValidatedRequest subclass is declared wrongly (see ValidatedRequest), or the parsed body is not an array
      * @throws UnexpectedValueException            If a sanitizer closure or a closure given to using() of a ValidatedRequest rule returns the wrong type
      * @throws InvalidArgumentException            If the Validator refuses the rules of a ValidatedRequest subclass, or Rule::date()'s format cannot read back a limit, a default or today's date (see Validator::validate())
      * @throws EntryNotFoundException              If the class type of a parameter of the action or of a ValidatedRequest's rules() is neither registered in the container nor an instantiable class
@@ -132,6 +132,7 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
 
         $args = [];
         foreach ($parameters as $parameter) {
+            $this->refuseClassTypeNamedLikeARouteParameter($parameter);
             $class = self::validatedRequestClass($parameter);
             if ($class === null) {
                 $value = $this->routeValue($parameter);
@@ -183,7 +184,7 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
      * @param  class-string<ValidatedRequest>     $class        Subclass to fill
      * @param  Request                            $sloopRequest Sloop request wrapping the current PSR-7 request
      * @return ValidatedRequest|ResponseInterface The filled request, a 404 when an int, float or bool route parameter rules() asks for cannot be read as that type, a 400 when a field was sent twice, or a 422 with the errors
-     * @throws LogicException                     If the entry registered as the clock is not one, the subclass is declared wrongly (see ValidatedRequest), rules() asks for the Request, a ValidatedRequest or a ServerRequestInterface, a parameter of rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, or the parsed body is not an array
+     * @throws LogicException                     If the entry registered as the clock is not one, the subclass is declared wrongly (see ValidatedRequest), rules() asks for the Request, a ValidatedRequest or a ServerRequestInterface, a parameter of rules() of a single class type has the name of a route parameter, a parameter of rules() that is not of a class type either matches a route parameter while having a union or intersection type or a builtin type other than int, float, bool, string and mixed, or matches none while being neither variadic nor declaring a default or a type that allows null, or the parsed body is not an array
      * @throws UnexpectedValueException           If a sanitizer closure or a closure given to using() of a ValidatedRequest rule returns the wrong type
      * @throws RuntimeException                   If validation fails the way Validator::validate() describes (PCRE, a file's stream, ICU, a message pattern)
      * @throws EntryNotFoundException             If a class type rules() asks for is neither registered in the container nor an instantiable class
@@ -209,6 +210,7 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
                     );
                 }
             }
+            $this->refuseClassTypeNamedLikeARouteParameter($parameter);
             $value = $this->routeValue($parameter);
             if ($value instanceof ResponseInterface) {
                 return $value;
@@ -318,6 +320,33 @@ final readonly class RouteRequestHandler implements RequestHandlerInterface
         $type = $parameter->getType();
 
         return !$type instanceof ReflectionNamedType || $type->isBuiltin();
+    }
+
+    /**
+     * Refuse a parameter of a single class type that has the name of a route parameter.
+     *
+     * Such a parameter is filled by its type (the Request, a validated
+     * request or an entry of the container), so the route value of that name
+     * would be left unread while something else takes its place. The message
+     * names the parameter and its type, not the route value, which the
+     * client wrote.
+     *
+     * @param  ReflectionParameter $parameter Parameter of the action or of rules()
+     * @return void
+     * @throws LogicException      If the parameter is of a single class type and a route parameter has its name
+     */
+    private function refuseClassTypeNamedLikeARouteParameter(ReflectionParameter $parameter): void
+    {
+        $type = $parameter->getType();
+        $name = $parameter->getName();
+        if (!$type instanceof ReflectionNamedType || $type->isBuiltin() || !\array_key_exists($name, $this->params)) {
+            return;
+        }
+
+        throw new LogicException(
+            'Route parameter "' . $name . '" cannot be passed to ' . $type . ' $' . $name
+                . ': a parameter of a class type does not read the route; give it another name.',
+        );
     }
 
     /**
