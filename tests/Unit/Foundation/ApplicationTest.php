@@ -77,12 +77,6 @@ use Sloop\Validation\ValidationMessages;
  *   Container hands back another type for a binding the constructor
  *   registered just before, and no test can change the binding in between.
  *   The lines are listed with that reason in `.claude/coverage-baseline.json`.
- *
- * - **`loadMiddleware()` with non-array input**: `Config::load()` validates that
- *   all `/config/*.php` files return arrays before `loadMiddleware()` runs,
- *   so the `Arr::toStringList` non-array fallback is currently dead code.
- *   Kept as forward-compat defense; tested via the mixed-array filter path
- *   instead (see `testLoadMiddlewareFiltersNonStringEntries`).
  */
 final class ApplicationTest extends TestCase
 {
