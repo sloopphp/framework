@@ -16,16 +16,21 @@ use Sloop\Http\Request\Request;
 use Sloop\Http\Response\ResponseFormatterInterface;
 use Sloop\Http\RouteRequestHandler;
 use Sloop\Routing\Route;
+use Sloop\Tests\Support\ThrowsAssertions;
 use Sloop\Tests\Unit\Http\Stub\CacheKeyA;
 use Sloop\Tests\Unit\Http\Stub\CacheKeyAb;
 use Sloop\Tests\Unit\Http\Stub\CacheKeySameMethodA;
 use Sloop\Tests\Unit\Http\Stub\CacheKeySameMethodB;
+use Sloop\Tests\Unit\Http\Stub\DiContract;
 use Sloop\Tests\Unit\Http\Stub\DiController;
 use Sloop\Tests\Unit\Http\Stub\DiService;
+use Sloop\Tests\Unit\Http\Stub\DiStatus;
 use Sloop\Tests\Unit\Http\Stub\ResponseDiController;
 
 final class RouteRequestHandlerTest extends TestCase
 {
+    use ThrowsAssertions;
+
     protected function setUp(): void
     {
         DiController::reset();
@@ -398,12 +403,48 @@ final class RouteRequestHandlerTest extends TestCase
         $this->dispatch(DiController::class, 'unionTyped', []);
     }
 
-    public function testResolvesAClassParameterFromTheContainerEvenWhenTheRouteNamesIt(): void
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function classTypesNamedLikeARouteParameterProvider(): array
+    {
+        return [
+            'class'         => ['serviceNamedLikeARouteParameter', 'id', DiService::class],
+            'nullable'      => ['nullableServiceNamedLikeARouteParameter', 'id', '?' . DiService::class],
+            'with default'  => ['defaultedServiceNamedLikeARouteParameter', 'id', '?' . DiService::class],
+            'variadic'      => ['serviceVariadic', 'services', DiService::class],
+            'Request'       => ['requestOnly', 'request', Request::class],
+            'enum'          => ['enumNamedLikeARouteParameter', 'id', DiStatus::class],
+            'interface'     => ['contractNamedLikeARouteParameter', 'id', DiContract::class],
+        ];
+    }
+
+    #[DataProvider('classTypesNamedLikeARouteParameterProvider')]
+    public function testRefusesAClassTypedParameterNamedLikeARouteParameter(string $action, string $name, string $type): void
     {
         $container = new Container();
         $container->instance(DiService::class, new DiService('injected'));
 
-        $this->dispatch(DiController::class, 'serviceNamedLikeARouteParameter', ['id' => '7'], $container);
+        $e = $this->assertThrows(
+            LogicException::class,
+            fn () => $this->dispatch(DiController::class, $action, [$name => 'route-value-7'], $container),
+        );
+
+        $this->assertSame(LogicException::class, $e::class);
+        $this->assertSame(
+            'Route parameter "' . $name . '" cannot be passed to ' . $type . ' $' . $name . ': a parameter of a class type does not read the route; give it another name.',
+            $e->getMessage(),
+        );
+        $this->assertNull(DiController::$lastService);
+        $this->assertNull(DiController::$lastRequest);
+    }
+
+    public function testResolvesAClassParameterWhoseNameDiffersFromTheRouteParameterOnlyInCase(): void
+    {
+        $container = new Container();
+        $container->instance(DiService::class, new DiService('injected'));
+
+        $this->dispatch(DiController::class, 'serviceWithAnotherCase', ['id' => '7'], $container);
 
         $this->assertInstanceOf(DiService::class, DiController::$lastService);
         $this->assertSame('injected', DiController::$lastService->id);

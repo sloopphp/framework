@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sloop\Tests\Unit\Http\Stub\Validated;
 
 use Sloop\Http\Request\ValidatedRequest;
+use Sloop\Tests\Unit\Http\Stub\DiService;
 
 final class ValidatedController
 {
@@ -40,6 +41,14 @@ final class ValidatedController
     }
 
     public function update(InjectedRulesRequest $request, int $id): string
+    {
+        self::$last   = $request;
+        self::$lastId = $id;
+
+        return 'ok';
+    }
+
+    public function createThenService(CreateUserRequest $request, DiService $id): string
     {
         self::$last   = $request;
         self::$lastId = $id;

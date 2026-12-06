@@ -410,6 +410,14 @@
                 // by one with in_array(..., true), which gives the same answer.
                 // Only the time taken changes (see LogicalOrAllSubExprNegation).
                 "Sloop\\Validation\\DistinctValues::normalize::121",
+                // RouteRequestHandler::routeValue::367 returns null for a
+                // parameter of a single class type. Both callers run
+                // refuseClassTypeNamedLikeARouteParameter() first, which throws
+                // when the route has the parameter's name, so a class-typed
+                // parameter reaching the branch has no route parameter of its
+                // name: without the return it falls to the next check and
+                // returns null there. The method's other returns are not equivalent.
+                "Sloop\\Http\\RouteRequestHandler::routeValue::367",
                 "Sloop\\Support\\Str::snake",
                 // Result::constructorParameters returns the cached reflection
                 // for a class it has already read. Removing the early return

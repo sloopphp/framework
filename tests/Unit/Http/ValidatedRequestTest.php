@@ -360,6 +360,62 @@ final class ValidatedRequestTest extends TestCase
         $this->assertSame(7, ValidatedController::$lastId);
     }
 
+    public function testRefusesAValidatedRequestParameterNamedLikeARouteParameter(): void
+    {
+        $request = new ServerRequest('POST', '/dispatch')->withParsedBody(['name' => 'Ann']);
+
+        $e = $this->assertThrows(LogicException::class, fn () => $this->dispatch('create', $request, ['request' => 'route-value-7']));
+
+        $this->assertSame(LogicException::class, $e::class);
+        $this->assertSame(
+            'Route parameter "request" cannot be passed to ' . CreateUserRequest::class . ' $request: a parameter of a class type does not read the route; give it another name.',
+            $e->getMessage(),
+        );
+        $this->assertNull(ValidatedController::$last);
+    }
+
+    public function testRefusesAClassTypedParameterOfRulesNamedLikeARouteParameter(): void
+    {
+        $container = new Container();
+        $container->instance(DiService::class, new DiService('svc'));
+
+        $e = $this->assertThrows(LogicException::class, fn () => $this->dispatch(
+            'update',
+            new ServerRequest('PUT', '/dispatch')->withParsedBody(['name' => 'Ann']),
+            ['service' => 'route-value-7', 'id' => '7'],
+            $container,
+        ));
+
+        $this->assertSame(LogicException::class, $e::class);
+        $this->assertSame(
+            'Route parameter "service" cannot be passed to ' . DiService::class . ' $service: a parameter of a class type does not read the route; give it another name.',
+            $e->getMessage(),
+        );
+        $this->assertSame([], RulesRecorder::$received);
+    }
+
+    public function testRefusesAValidatedRequestInRulesNamedLikeARouteParameterAsAValidatedRequestInRules(): void
+    {
+        $request = new ServerRequest('POST', '/dispatch')->withParsedBody(['name' => 'Ann']);
+
+        $e = $this->assertThrows(LogicException::class, fn () => $this->dispatch('validatedInRules', $request, ['other' => 'route-value-7']));
+
+        $this->assertSame(
+            ValidatedInRulesRequest::class . '::rules() cannot receive ' . CreateUserRequest::class . ': a validated request reads only its validated input.',
+            $e->getMessage(),
+        );
+    }
+
+    public function testAnswers422BeforeReachingALaterClassTypedParameterNamedLikeARouteParameter(): void
+    {
+        $request = new ServerRequest('POST', '/dispatch')->withParsedBody(['name' => 'Annabel', 'age' => 'x']);
+
+        $response = $this->dispatch('createThenService', $request, ['id' => '7']);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertNull(ValidatedController::$last);
+    }
+
     public function testAnswersNotFoundWhenARouteParameterOfRulesIsNotANumber(): void
     {
         $container = new Container();

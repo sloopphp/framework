@@ -262,4 +262,39 @@ final class DiController
         self::$lastService = $id;
         return 'serviceNamedLikeARouteParameter';
     }
+
+    /** @noinspection PhpUnused */
+    public function nullableServiceNamedLikeARouteParameter(?DiService $id): string
+    {
+        self::$lastService = $id;
+        return 'nullableServiceNamedLikeARouteParameter';
+    }
+
+    /** @noinspection PhpUnused */
+    public function defaultedServiceNamedLikeARouteParameter(?DiService $id = null): string
+    {
+        self::$lastService = $id;
+        return 'defaultedServiceNamedLikeARouteParameter';
+    }
+
+    /** @noinspection PhpUnused */
+    public function enumNamedLikeARouteParameter(DiStatus $id): string
+    {
+        self::$lastId = $id;
+        return 'enumNamedLikeARouteParameter';
+    }
+
+    /** @noinspection PhpUnused */
+    public function contractNamedLikeARouteParameter(DiContract $id): string
+    {
+        self::$lastId = $id;
+        return 'contractNamedLikeARouteParameter';
+    }
+
+    /** @noinspection PhpUnused */
+    public function serviceWithAnotherCase(DiService $ID): string
+    {
+        self::$lastService = $ID;
+        return 'serviceWithAnotherCase';
+    }
 }
