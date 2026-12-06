@@ -279,12 +279,120 @@ final class ConfigTest extends TestCase
         $this->assertFalse(Config::has('security.csrf.origin'));
     }
 
-    public function testATopLevelKeyWithADotIsReadBeforeTheKeyIsSplit(): void
-    {
-        Config::load(__DIR__ . '/fixtures-intermediate');
+    // ---------------------------------------------------------------
+    // dotted file names
+    // ---------------------------------------------------------------
 
-        $this->assertSame(['from' => 'noreply@example.com'], Config::get('app.mail'));
-        $this->assertTrue(Config::has('app.mail'));
+    public function testADottedFileNameIsNestedUnderTheKeysItNames(): void
+    {
+        // glob() returns app.mail.php before app.php; the result must not
+        // depend on that order.
+        Config::load(__DIR__ . '/fixtures-dotted/nested');
+
+        $this->assertSame(
+            ['host' => 'smtp.example.com', 'from' => 'noreply@example.com', 'queue' => ['name' => 'mail']],
+            Config::get('app.mail'),
+        );
+        $this->assertSame('Sloop', Config::get('app.name'));
+        $this->assertSame('file', Config::get('cache.store.driver'));
+        $this->assertSame(['app', 'cache'], array_keys(Config::all()));
+    }
+
+    public function testWithConfigOverridesAValueFromADottedFileName(): void
+    {
+        Config::load(__DIR__ . '/fixtures-dotted/nested');
+
+        Config::withConfig(['app.mail' => ['from' => 'test@example.com']], function (): void {
+            $this->assertSame(['from' => 'test@example.com'], Config::get('app.mail'));
+        });
+        Config::withConfig(['app.mail.from' => 'test@example.com'], function (): void {
+            $this->assertSame('test@example.com', Config::getString('app.mail.from'));
+            $this->assertSame('smtp.example.com', Config::getString('app.mail.host'));
+        });
+    }
+
+    public function testAnEnvironmentOverrideInADottedFileNameMergesIntoTheBase(): void
+    {
+        Config::load(__DIR__ . '/fixtures-dotted/nested', 'production');
+
+        $this->assertSame('ops@example.com', Config::get('app.mail.from'));
+        $this->assertSame('smtp.example.com', Config::get('app.mail.host'));
+    }
+
+    public function testDottedFileNamesMergeNestedArraysAndTreatNullAsNotWritten(): void
+    {
+        Config::load(__DIR__ . '/fixtures-dotted/deep-merge');
+
+        $this->assertSame(
+            ['from' => 'app@example.com', 'options' => ['tls' => true, 'port' => 587]],
+            Config::get('app.mail'),
+        );
+    }
+
+    public function testAnEmptyArrayInOneFileTakesTheValueOfAnother(): void
+    {
+        Config::load(__DIR__ . '/fixtures-dotted/empty-array');
+
+        $this->assertSame(['admin' => 'b@example.com'], Config::get('app.mail.to'));
+    }
+
+    public function testAnEmptyArrayInALaterFileKeepsTheValueOfAnother(): void
+    {
+        // app.mail.php writes [] over a map, a list and a scalar; app.cache.php
+        // returns [] under a scalar; app.queue.php returns [] where nothing is.
+        Config::load(__DIR__ . '/fixtures-dotted/empty-later');
+
+        $this->assertSame(
+            ['to' => ['admin' => 'a@example.com'], 'cc' => ['b@example.com'], 'host' => 'smtp.example.com'],
+            Config::get('app.mail'),
+        );
+        $this->assertSame('file', Config::get('app.cache'));
+        $this->assertSame([], Config::get('app.queue'));
+    }
+
+    public function testADottedFileNameFillsAKeyThatIsNull(): void
+    {
+        Config::load(__DIR__ . '/fixtures-dotted/null-prefix');
+
+        $this->assertSame(['from' => 'mail@example.com'], Config::get('app.mail'));
+    }
+
+    /**
+     * @return array<string, array{string, string|null, string}>
+     */
+    public static function dottedFileNameErrorProvider(): array
+    {
+        $dir = __DIR__ . '/fixtures-dotted';
+        $sep = DIRECTORY_SEPARATOR;
+
+        return [
+            'the same key in two files'            => ['leaf-conflict', null, 'Config app.mail.from is written in two files; ' . $dir . '/leaf-conflict' . $sep . 'app.mail.php writes it again.'],
+            'the same key in two environment files' => ['env-conflict', 'production', 'Config app.mail.from is written in two files; ' . $dir . '/env-conflict' . $sep . 'production' . $sep . 'app.mail.php writes it again.'],
+            'a key under a scalar'                 => ['scalar-prefix', null, 'Config app.mail is not an array, so ' . $dir . '/scalar-prefix' . $sep . 'app.mail.php cannot add keys under it.'],
+            'an empty segment'                     => ['empty-segment', null, 'Config file name must be dot-separated names that are not empty, only digits or an integer: ' . $dir . '/empty-segment' . $sep . 'mail..php'],
+            'a segment of only digits'             => ['numeric-segment', null, 'Config file name must be dot-separated names that are not empty, only digits or an integer: ' . $dir . '/numeric-segment' . $sep . 'app.0.php'],
+            'a name of only digits'                => ['numeric-top', null, 'Config file name must be dot-separated names that are not empty, only digits or an integer: ' . $dir . '/numeric-top' . $sep . '0.php'],
+            'a segment PHP makes an integer key'   => ['negative-segment', null, 'Config file name must be dot-separated names that are not empty, only digits or an integer: ' . $dir . '/negative-segment' . $sep . 'app.-1.php'],
+            'the same key deeper down'             => ['deep-conflict', null, 'Config app.mail.opts.port is written in two files; ' . $dir . '/deep-conflict' . $sep . 'app.mail.php writes it again.'],
+            'an array and a scalar under one key'  => ['array-and-scalar', null, 'Config app.mail.opts is written in two files; ' . $dir . '/array-and-scalar' . $sep . 'app.mail.php writes it again.'],
+            'two lists under one key'              => ['two-lists', null, 'Config app.mail.to is written in two files; ' . $dir . '/two-lists' . $sep . 'app.mail.php writes it again.'],
+            'a list and a map under one key'       => ['list-and-map', null, 'Config app.mail.to is a list in one file and an array with string keys in another; ' . $dir . '/list-and-map' . $sep . 'app.mail.php writes the other shape.'],
+            'a file under a list'                  => ['under-a-list', null, 'Config hosts is a list, so ' . $dir . '/under-a-list' . $sep . 'hosts.extra.php cannot add keys under it.'],
+        ];
+    }
+
+    #[DataProvider('dottedFileNameErrorProvider')]
+    public function testLoadThrowsForADottedFileNameThatCannotBeNested(string $fixture, ?string $environment, string $message): void
+    {
+        $e = $this->assertThrows(
+            InvalidConfigException::class,
+            static function () use ($fixture, $environment): void {
+                Config::load(__DIR__ . '/fixtures-dotted/' . $fixture, $environment);
+            },
+        );
+
+        $this->assertSame(InvalidConfigException::class, $e::class);
+        $this->assertSame($message, $e->getMessage());
     }
 
     public function testGetIntReturnsIntValue(): void

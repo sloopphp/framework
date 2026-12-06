@@ -55,9 +55,11 @@ final class ApplicationHashingTest extends TestCase
         Log::reset();
         ValidationMessages::reset();
 
-        $configFile = $this->tmpDir . '/config/hashing.php';
-        if (is_file($configFile)) {
-            unlink($configFile);
+        foreach (['hashing.php', 'hashing.bcrypt.php'] as $name) {
+            $configFile = $this->tmpDir . '/config/' . $name;
+            if (is_file($configFile)) {
+                unlink($configFile);
+            }
         }
         rmdir($this->tmpDir . '/config');
         rmdir($this->tmpDir . '/routes');
@@ -93,6 +95,23 @@ final class ApplicationHashingTest extends TestCase
         $this->assertSame(16, $hasher->argon2Memory);
         $this->assertSame(2, $hasher->argon2Time);
         $this->assertSame(2, $hasher->argon2Threads);
+    }
+
+    public function testHasherUsesTheSettingsFromADottedConfigFile(): void
+    {
+        file_put_contents($this->tmpDir . '/config/hashing.bcrypt.php', "<?php return ['cost' => 5];");
+
+        $this->assertSame(5, $this->resolveHasher()->bcryptCost);
+    }
+
+    public function testBootFailsForAnOutOfRangeCostInADottedConfigFile(): void
+    {
+        file_put_contents($this->tmpDir . '/config/hashing.bcrypt.php', "<?php return ['cost' => 3];");
+
+        $this->expectException(EncryptionConfigException::class);
+        $this->expectExceptionMessageIsOrContains('The bcrypt cost must be between 4 and 31, got 3.');
+
+        new Application($this->tmpDir);
     }
 
     public function testHasherAcceptsTheAlgorithmNameInAnyCase(): void

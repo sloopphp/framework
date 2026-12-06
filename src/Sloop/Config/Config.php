@@ -42,7 +42,10 @@ final class Config
      *
      * Reads all PHP files in the base config directory, then merges
      * environment-specific overrides from the subdirectory matching
-     * the given environment name. An array with only integer keys in an
+     * the given environment name. A file name with dots is nested under the
+     * keys it names (app.mail.php is read as 'app.mail'), and its values are
+     * merged with what other files of the same directory write under those
+     * keys. An array with only integer keys in an
      * override replaces a base array that also has only integer keys (or a
      * missing or non-array value) instead of being appended to it. An array
      * whose shape differs from the base array's (integer keys only against
@@ -51,7 +54,7 @@ final class Config
      * @param  string                 $configPath  Absolute path to the config directory
      * @param  string|null            $environment Environment name (e.g. 'production', 'testing')
      * @return void
-     * @throws InvalidConfigException If the config directory does not exist, a config file does not return an array, the environment name contains characters outside [A-Za-z0-9_-], or an environment override differs in shape from the base
+     * @throws InvalidConfigException If the config directory does not exist, a config file does not return an array, a config file name has a segment that is empty, only digits or an integer key, two files of the same directory write the same key, a list and an array with string keys meet under one key in two files, a file name puts keys under a value that is not an array with string keys, the environment name contains characters outside [A-Za-z0-9_-], or an environment override differs in shape from the base
      * @throws LogicException         If already loaded
      * @throws RuntimeException       If the config directory cannot be scanned
      */
@@ -101,13 +104,11 @@ final class Config
      * calling code receives a concrete type instead of propagating `mixed`
      * into the application layer.
      *
-     * A key that exists at the top level as written, dots included, is read
-     * before the key is split at its dots. Reading under a value that is
-     * neither an array nor null ('database.url.port' where 'database.url' is
-     * a string) throws, because the config holds something other than what
-     * the key expects; a null on the way counts as a missing key. The
-     * message names that value's key and type, not the rest of the key,
-     * which may come from a request.
+     * Reading under a value that is neither an array nor null
+     * ('database.url.port' where 'database.url' is a string) throws, because
+     * the config holds something other than what the key expects; a null on
+     * the way counts as a missing key. The message names that value's key
+     * and type, not the rest of the key, which may come from a request.
      *
      * @param  string                 $key     Dot-notated configuration key (e.g. 'database.host')
      * @param  mixed                  $default Value to return if the key does not exist
@@ -116,11 +117,7 @@ final class Config
      */
     public static function get(string $key, mixed $default = null): mixed
     {
-        $value = self::getInstance()->items;
-        if (\array_key_exists($key, $value)) {
-            return $value[$key];
-        }
-
+        $value    = self::getInstance()->items;
         $segments = explode('.', $key);
         foreach ($segments as $depth => $segment) {
             if ($value === null) {
@@ -413,12 +410,15 @@ final class Config
      * Load all PHP files from a directory as configuration arrays.
      *
      * Each file is expected to return an array. The filename (without extension)
-     * becomes the top-level key.
+     * names the key it is read under; dots in it nest the key, so app.mail.php
+     * is read as 'app.mail'. Files are read with fewer dots first, so a file
+     * that nests under another is merged after it whatever order glob()
+     * returns them in.
      *
-     * @param  string                 $directory Absolute path to the directory
-     * @return array<string, mixed>
-     * @throws RuntimeException       If the directory cannot be scanned
-     * @throws InvalidConfigException If a config file does not return an array
+     * @param  string                  $directory Absolute path to the directory
+     * @return array<array-key, mixed>
+     * @throws RuntimeException        If the directory cannot be scanned
+     * @throws InvalidConfigException  If a config file does not return an array, a file name has a segment that is empty, only digits or an integer key, two files write the same key, a list and an array with string keys meet under one key, or a file name puts keys under a value that is not an array with string keys
      */
     private static function loadDirectory(string $directory): array
     {
@@ -431,8 +431,30 @@ final class Config
             );
         }
 
+        $byKey = [];
         foreach ($files as $file) {
-            $key   = basename($file, '.php');
+            $segments = explode('.', basename($file, '.php'));
+            foreach ($segments as $segment) {
+                // An empty segment would only be readable with a key such as
+                // 'mail.'. A segment of only digits, or one PHP turns into an
+                // integer key ('-1'), would make the array a list to
+                // environment overrides.
+                if (preg_match('/\A\d*\z/', $segment) === 1 || (string) (int) $segment === $segment) {
+                    throw new InvalidConfigException(
+                        'Config file name must be dot-separated names that are not empty, only digits or an integer: ' . $file
+                    );
+                }
+            }
+            $byKey[] = [$segments, $file];
+        }
+        // Only the number of segments decides the order. Names with the same
+        // number of segments never write under each other's keys, so their
+        // order does not change the result. Which file an error names can
+        // depend on it; that order is glob()'s sorted one, which usort() keeps
+        // because it is stable.
+        usort($byKey, static fn (array $a, array $b): int => \count($a[0]) <=> \count($b[0]));
+
+        foreach ($byKey as [$segments, $file]) {
             $value = require $file;
 
             if (!\is_array($value)) {
@@ -441,9 +463,112 @@ final class Config
                 );
             }
 
-            $items[$key] = $value;
+            $items = self::mergeFile($items, $segments[0], \array_slice($segments, 1), $value, $file, '');
         }
 
         return $items;
+    }
+
+    /**
+     * Put the values of one config file under the keys its file name names.
+     *
+     * A key on the way that is missing or null becomes an array. One that
+     * holds a value other than an array with string keys (a scalar, or a list,
+     * which is one value as in environment overrides) cannot take keys under
+     * it and is rejected. Where other files of the directory already wrote
+     * under the same key, the values are merged (see mergeFileValue()).
+     *
+     * @param  array<array-key, mixed> $items   Values read so far
+     * @param  string                  $segment Key of $items the file name names next
+     * @param  list<string>            $rest    Keys the file name names under $segment, outermost first
+     * @param  array<array-key, mixed> $value   Values the file returned
+     * @param  string                  $file    Path of the file, for the exception message
+     * @param  string                  $prefix  Dot-notated key of $items, empty at the top
+     * @return array<array-key, mixed>
+     * @throws InvalidConfigException  If a key on the way is not an array with string keys, the file writes a key another file already wrote, or a list and an array with string keys meet under one key
+     */
+    private static function mergeFile(array $items, string $segment, array $rest, array $value, string $file, string $prefix): array
+    {
+        $key     = $prefix . $segment;
+        $current = $items[$segment] ?? null;
+
+        // A file that returns an empty array leaves what other files of the
+        // directory wrote under its key, even a scalar; it writes [] only where
+        // nothing is.
+        if ($rest === [] && $value === []) {
+            $items[$segment] = $current ?? [];
+
+            return $items;
+        }
+
+        if ($current !== null && !\is_array($current)) {
+            throw new InvalidConfigException(
+                'Config ' . $key . ' is not an array, so ' . $file . ' cannot add keys under it.'
+            );
+        }
+
+        if ($rest === []) {
+            $items[$segment] = self::mergeFileValue($current, $value, $key, $file);
+
+            return $items;
+        }
+
+        if ($current !== null && $current !== [] && self::hasOnlyIntKeys($current)) {
+            throw new InvalidConfigException(
+                'Config ' . $key . ' is a list, so ' . $file . ' cannot add keys under it.'
+            );
+        }
+
+        $items[$segment] = self::mergeFile($current ?? [], $rest[0], \array_slice($rest, 1), $value, $file, $key . '.');
+
+        return $items;
+    }
+
+    /**
+     * Merge a value of a config file into what other files wrote under the same key.
+     *
+     * A null on either side counts as not written, and an empty array takes
+     * the other side's value. Arrays with string keys on both sides merge key
+     * by key. A list is one value, as in environment overrides, so two lists
+     * under one key are the same key written twice, and a list against an
+     * array with string keys is a mismatch of shape. Any other key both sides
+     * write is rejected, since neither file is the base of the other.
+     *
+     * @param  mixed                  $current Value other files wrote under the key
+     * @param  mixed                  $value   Value of the file
+     * @param  string                 $key     Dot-notated key, for the exception message
+     * @param  string                 $file    Path of the file, for the exception message
+     * @return mixed
+     * @throws InvalidConfigException If both sides write the key, unless both are arrays with string keys (or one side is null or an empty array)
+     */
+    private static function mergeFileValue(mixed $current, mixed $value, string $key, string $file): mixed
+    {
+        if ($current === null || $current === []) {
+            return $value ?? $current;
+        }
+        if ($value === null || $value === []) {
+            return $current;
+        }
+        if (!\is_array($current) || !\is_array($value)) {
+            throw new InvalidConfigException(
+                'Config ' . $key . ' is written in two files; ' . $file . ' writes it again.'
+            );
+        }
+        if (self::hasOnlyIntKeys($current) !== self::hasOnlyIntKeys($value)) {
+            throw new InvalidConfigException(
+                'Config ' . $key . ' is a list in one file and an array with string keys in another; ' . $file . ' writes the other shape.'
+            );
+        }
+        if (self::hasOnlyIntKeys($current)) {
+            throw new InvalidConfigException(
+                'Config ' . $key . ' is written in two files; ' . $file . ' writes it again.'
+            );
+        }
+
+        foreach ($value as $name => $item) {
+            $current[$name] = self::mergeFileValue($current[$name] ?? null, $item, $key . '.' . $name, $file);
+        }
+
+        return $current;
     }
 }

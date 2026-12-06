@@ -157,7 +157,7 @@ final class Application implements RequestHandlerInterface
      * so env() keeps returning the same value for a name for the process's whole life.
      *
      * @param  string                    $basePath Application root directory
-     * @throws InvalidConfigException    If a config file, or one of its entries, is malformed (a subclass of it names the area: DatabaseConfigException, EncryptionConfigException, LogConfigException or SecurityConfigException)
+     * @throws InvalidConfigException    If a config file, or one of its entries, is malformed, or two config files of the same directory write the same key (a subclass of it names the area: DatabaseConfigException, EncryptionConfigException, LogConfigException or SecurityConfigException)
      * @throws \RuntimeException         If the base path does not exist or is not a directory, or the config directory cannot be scanned
      * @throws \InvalidArgumentException If the base path is empty or contains a NUL byte, or lang/en/validation.php is not a map of known rule names to valid messages, or a message has a placeholder its rule does not fill in
      * @throws \LogicException           If the config or the validation messages were already loaded
@@ -572,7 +572,7 @@ final class Application implements RequestHandlerInterface
      * Load configuration files if the config directory exists.
      *
      * @return void
-     * @throws InvalidConfigException If a config file does not return an array, APP_ENV is not a valid environment name, or an environment override differs in shape from the base
+     * @throws InvalidConfigException If a config file does not return an array, a config file name has a segment that is empty, only digits or an integer key, two files of the same directory write the same key, a list and an array with string keys meet under one key in two files, a file name puts keys under a value that is not an array with string keys, APP_ENV is not a valid environment name, or an environment override differs in shape from the base
      * @throws \LogicException        If the config is already loaded
      * @throws \RuntimeException      If the config directory cannot be scanned
      */
@@ -1171,26 +1171,32 @@ final class Application implements RequestHandlerInterface
     /**
      * Load global middleware from config, checking that every entry is a class name.
      *
-     * The classes are resolved when the first request is handled: the
-     * application may bind them in the container after the Application is created.
+     * The list is read through Config, so an environment override
+     * (config/production/middleware.php) replaces it as it replaces any list.
+     * A list with string keys is rejected: Config would merge an override into
+     * it key by key instead of replacing it. The classes are resolved when the
+     * first request is handled: the application may bind them in the container
+     * after the Application is created.
      *
      * @return void
-     * @throws InvalidConfigException If an entry of config/middleware.php is not a string
+     * @throws InvalidConfigException If the middleware config is not an array, has a string key or one of its entries is not a string
      */
     private function loadMiddleware(): void
     {
-        $middlewarePath = Path::config('middleware.php');
-        if (!file_exists($middlewarePath)) {
+        $middleware = Config::isLoaded() ? Config::get('middleware') : null;
+        if ($middleware === null) {
             return;
         }
+        if (!\is_array($middleware)) {
+            throw new InvalidConfigException('Config middleware must be a list of middleware class names, ' . get_debug_type($middleware) . ' given.');
+        }
 
-        // Config::load() has already rejected a file that does not return an array.
-        $middleware = require $middlewarePath;
-        if (\is_array($middleware)) {
-            foreach ($middleware as $key => $entry) {
-                if (!\is_string($entry)) {
-                    throw new InvalidConfigException('config/middleware.php must list middleware class names; the entry at key ' . $key . ' is ' . get_debug_type($entry) . '.');
-                }
+        foreach ($middleware as $key => $entry) {
+            if (\is_string($key)) {
+                throw new InvalidConfigException('Config middleware must be a list of middleware class names without string keys; it has the key ' . $key . '.');
+            }
+            if (!\is_string($entry)) {
+                throw new InvalidConfigException('Config middleware must list middleware class names; the entry at key ' . $key . ' is ' . get_debug_type($entry) . '.');
             }
         }
 
@@ -1216,13 +1222,13 @@ final class Application implements RequestHandlerInterface
     /**
      * Build the middleware dispatcher with global and route middleware.
      *
-     * The class names come from config/middleware.php, so a name the container
+     * The class names come from the middleware config, so a name the container
      * cannot resolve or a class that is not a middleware is a config error. A
      * failure to resolve the middleware's own dependencies is left to the
      * container, as for a custom log factory.
      *
      * @return MiddlewareDispatcher
-     * @throws InvalidConfigException If an entry of config/middleware.php is not known to the container or does not implement MiddlewareInterface
+     * @throws InvalidConfigException If an entry of the middleware config is not known to the container or does not implement MiddlewareInterface
      * @throws ContainerException     If the container knows a middleware but cannot resolve it: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     private function buildMiddlewareDispatcher(): MiddlewareDispatcher
@@ -1235,7 +1241,7 @@ final class Application implements RequestHandlerInterface
 
         foreach ($this->middleware as $middlewareClass) {
             if (!$this->container->has($middlewareClass)) {
-                throw new InvalidConfigException('Middleware in config/middleware.php cannot be resolved: ' . $middlewareClass);
+                throw new InvalidConfigException('Middleware in the middleware config cannot be resolved: ' . $middlewareClass);
             }
 
             $middleware = $this->container->get($middlewareClass);

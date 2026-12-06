@@ -79,7 +79,7 @@ final class ApplicationCsrfTest extends TestCase
         Log::reset();
         ValidationMessages::reset();
 
-        foreach (['config/security.php', 'config/middleware.php', 'routes/api.php'] as $file) {
+        foreach (['config/security.php', 'config/security.csrf.php', 'config/middleware.php', 'routes/api.php'] as $file) {
             if (is_file($this->tmpDir . '/' . $file)) {
                 unlink($this->tmpDir . '/' . $file);
             }
@@ -198,6 +198,16 @@ final class ApplicationCsrfTest extends TestCase
         ]];");
 
         $this->assertSame(200, $this->post('/guarded', $headers)->getStatusCode());
+    }
+
+    public function testAppliesTheOriginWrittenInADottedConfigFile(): void
+    {
+        $this->writeRoutes();
+        $this->writeFile('config/security.csrf.php', "<?php return ['origin' => 'https://example.org'];");
+
+        $response = $this->post('/guarded', ['Origin' => 'https://example.org', 'Host' => 'backend.internal']);
+
+        $this->assertSame(200, $response->getStatusCode());
     }
 
     public function testComparesWithHostWhenTheSectionOmitsTheOrigin(): void
