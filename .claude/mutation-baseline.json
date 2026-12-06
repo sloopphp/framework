@@ -170,24 +170,6 @@
             "diff": "-        if (\\strlen($body) < self::SALT_BYTES + self::GCM_IV_BYTES + self::GCM_TAG_BYTES) {\n+        if (\\strlen($body) < self::SALT_BYTES - self::GCM_IV_BYTES + self::GCM_TAG_BYTES) {"
         },
         {
-            "file": "src/Sloop/Foundation/Path.php",
-            "method": "Path::join",
-            "mutator": "Concat",
-            "diff": "-        return $base . DIRECTORY_SEPARATOR . ltrim($path, DIRECTORY_SEPARATOR . '/');\n+        return $base . DIRECTORY_SEPARATOR . ltrim($path, '/' . DIRECTORY_SEPARATOR);"
-        },
-        {
-            "file": "src/Sloop/Foundation/Path.php",
-            "method": "Path::join",
-            "mutator": "ConcatOperandRemoval",
-            "diff": "-        return $base . DIRECTORY_SEPARATOR . ltrim($path, DIRECTORY_SEPARATOR . '/');\n+        return $base . DIRECTORY_SEPARATOR . ltrim($path, '/');"
-        },
-        {
-            "file": "src/Sloop/Foundation/Path.php",
-            "method": "Path::join",
-            "mutator": "ConcatOperandRemoval",
-            "diff": "-        return $base . DIRECTORY_SEPARATOR . ltrim($path, DIRECTORY_SEPARATOR . '/');\n+        return $base . DIRECTORY_SEPARATOR . ltrim($path, DIRECTORY_SEPARATOR);"
-        },
-        {
             "file": "src/Sloop/Http/Middleware/MiddlewareDispatcher.php",
             "method": "MiddlewareDispatcher::handle",
             "mutator": "ArrayItemRemoval",

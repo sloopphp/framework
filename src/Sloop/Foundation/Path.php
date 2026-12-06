@@ -7,6 +7,8 @@ namespace Sloop\Foundation;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
+use Sloop\Error\DomainException;
+use Sloop\Http\HttpStatus;
 
 /**
  * Application path management.
@@ -59,9 +61,10 @@ final class Path
     /**
      * Get the application base path.
      *
-     * @param  string         $path Optional relative path to append
+     * @param  string          $path Optional relative path to append
      * @return string
-     * @throws LogicException If Path::init() has not been called
+     * @throws LogicException  If Path::init() has not been called
+     * @throws DomainException If the path contains a NUL byte, or a ".." leaves the directory (400)
      */
     public static function base(string $path = ''): string
     {
@@ -71,9 +74,10 @@ final class Path
     /**
      * Get the source directory path (src/).
      *
-     * @param  string         $path Optional relative path to append
+     * @param  string          $path Optional relative path to append
      * @return string
-     * @throws LogicException If Path::init() has not been called
+     * @throws LogicException  If Path::init() has not been called
+     * @throws DomainException If the path contains a NUL byte, or a ".." leaves the directory (400)
      */
     public static function src(string $path = ''): string
     {
@@ -83,9 +87,10 @@ final class Path
     /**
      * Get the configuration directory path (config/).
      *
-     * @param  string         $path Optional relative path to append
+     * @param  string          $path Optional relative path to append
      * @return string
-     * @throws LogicException If Path::init() has not been called
+     * @throws LogicException  If Path::init() has not been called
+     * @throws DomainException If the path contains a NUL byte, or a ".." leaves the directory (400)
      */
     public static function config(string $path = ''): string
     {
@@ -95,9 +100,10 @@ final class Path
     /**
      * Get the storage directory path (storage/).
      *
-     * @param  string         $path Optional relative path to append
+     * @param  string          $path Optional relative path to append
      * @return string
-     * @throws LogicException If Path::init() has not been called
+     * @throws LogicException  If Path::init() has not been called
+     * @throws DomainException If the path contains a NUL byte, or a ".." leaves the directory (400)
      */
     public static function storage(string $path = ''): string
     {
@@ -107,9 +113,10 @@ final class Path
     /**
      * Get the public directory path (public/).
      *
-     * @param  string         $path Optional relative path to append
+     * @param  string          $path Optional relative path to append
      * @return string
-     * @throws LogicException If Path::init() has not been called
+     * @throws LogicException  If Path::init() has not been called
+     * @throws DomainException If the path contains a NUL byte, or a ".." leaves the directory (400)
      */
     public static function public(string $path = ''): string
     {
@@ -119,9 +126,10 @@ final class Path
     /**
      * Get the routes directory path (routes/).
      *
-     * @param  string         $path Optional relative path to append
+     * @param  string          $path Optional relative path to append
      * @return string
-     * @throws LogicException If Path::init() has not been called
+     * @throws LogicException  If Path::init() has not been called
+     * @throws DomainException If the path contains a NUL byte, or a ".." leaves the directory (400)
      */
     public static function routes(string $path = ''): string
     {
@@ -131,9 +139,10 @@ final class Path
     /**
      * Get the tests directory path (tests/).
      *
-     * @param  string         $path Optional relative path to append
+     * @param  string          $path Optional relative path to append
      * @return string
-     * @throws LogicException If Path::init() has not been called
+     * @throws LogicException  If Path::init() has not been called
+     * @throws DomainException If the path contains a NUL byte, or a ".." leaves the directory (400)
      */
     public static function tests(string $path = ''): string
     {
@@ -178,18 +187,53 @@ final class Path
     }
 
     /**
-     * Join a base path with a relative path segment.
+     * Join a base path with a relative path, folding "." and ".." without leaving the base.
      *
-     * @param  string $base Base directory path
-     * @param  string $path Relative path to append
+     * The relative path is folded as a string: "." and empty segments are
+     * dropped and ".." removes the segment before it, so a leading separator
+     * makes no difference. Symbolic links are not followed, so a link the
+     * developer placed under the base stays usable even when it points
+     * elsewhere; a link under the base that points outside is not detected.
+     * Segments are split at "/", and on Windows at "\" as well, then joined
+     * with DIRECTORY_SEPARATOR; a trailing separator is kept. The base path is
+     * not part of the message, nor is the relative path, which may come from
+     * a visitor.
+     *
+     * @param  string          $base Base directory path
+     * @param  string          $path Relative path to append
      * @return string
+     * @throws DomainException If the path contains a NUL byte, or a ".." leaves the base (400)
      */
     private static function join(string $base, string $path): string
     {
         if ($path === '') {
             return $base;
         }
+        if (str_contains($path, "\0")) {
+            throw new DomainException('The path must not contain a NUL byte.', HttpStatus::BadRequest);
+        }
 
-        return $base . DIRECTORY_SEPARATOR . ltrim($path, DIRECTORY_SEPARATOR . '/');
+        $normalized = DIRECTORY_SEPARATOR === '\\' ? str_replace('\\', '/', $path) : $path;
+        $segments   = [];
+        foreach (explode('/', $normalized) as $segment) {
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+            if ($segment === '..') {
+                if ($segments === []) {
+                    throw new DomainException('The path points outside its directory.', HttpStatus::BadRequest);
+                }
+                array_pop($segments);
+                continue;
+            }
+            $segments[] = $segment;
+        }
+
+        $trailing = str_ends_with($normalized, '/') ? DIRECTORY_SEPARATOR : '';
+        if ($segments === []) {
+            return $base . $trailing;
+        }
+
+        return $base . DIRECTORY_SEPARATOR . implode(DIRECTORY_SEPARATOR, $segments) . $trailing;
     }
 }
