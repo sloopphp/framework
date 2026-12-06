@@ -61,12 +61,6 @@
             "reason": "Runs only if the container hands back another type for a binding the constructor registered just before; no test can change the binding in between."
         },
         {
-            "file": "src/Sloop/Foundation/Application.php",
-            "scope": "Application::loadMiddleware",
-            "line": "throw new InvalidConfigException('Config middleware must be a list of middleware class names, ' . get_debug_type($middleware) . ' given.');",
-            "reason": "Runs only if Config holds a value other than an array at the top-level key middleware; Config::load() puts only what config files return there, and they must return arrays. The branch narrows the mixed type of Config::get() for the foreach."
-        },
-        {
             "file": "src/Sloop/Helpers/env.php",
             "scope": "",
             "line": "if (!function_exists('env')) {",

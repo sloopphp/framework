@@ -1172,14 +1172,14 @@ final class Application implements RequestHandlerInterface
      * Load global middleware from config, checking that every entry is a class name.
      *
      * The list is read through Config, so an environment override
-     * (config/production/middleware.php) replaces it as it replaces any list,
-     * and a file such as config/middleware.extra.php puts a non-string entry
-     * under the key and is rejected. The classes are resolved when the first
-     * request is handled: the application may bind them in the container
+     * (config/production/middleware.php) replaces it as it replaces any list.
+     * A list with string keys is rejected: Config would merge an override into
+     * it key by key instead of replacing it. The classes are resolved when the
+     * first request is handled: the application may bind them in the container
      * after the Application is created.
      *
      * @return void
-     * @throws InvalidConfigException If the middleware config is not an array or one of its entries is not a string
+     * @throws InvalidConfigException If the middleware config is not an array, has a string key or one of its entries is not a string
      */
     private function loadMiddleware(): void
     {
@@ -1192,6 +1192,9 @@ final class Application implements RequestHandlerInterface
         }
 
         foreach ($middleware as $key => $entry) {
+            if (\is_string($key)) {
+                throw new InvalidConfigException('Config middleware must be a list of middleware class names without string keys; it has the key ' . $key . '.');
+            }
             if (!\is_string($entry)) {
                 throw new InvalidConfigException('Config middleware must list middleware class names; the entry at key ' . $key . ' is ' . get_debug_type($entry) . '.');
             }

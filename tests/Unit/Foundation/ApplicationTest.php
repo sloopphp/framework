@@ -436,7 +436,7 @@ final class ApplicationTest extends TestCase
 
     public function testAnEnvironmentOverrideReplacesTheGlobalMiddleware(): void
     {
-        $this->writeConfig('middleware.php', '<?php return [];');
+        $this->writeConfig('middleware.php', '<?php return [\Sloop\Tests\Unit\Foundation\Stub\XOrderMiddleware::class];');
         mkdir($this->tmpDir . '/config/production');
         $this->writeConfig('production/middleware.php', '<?php return [\Sloop\Tests\Unit\Foundation\Stub\XRequestIdMiddleware::class];');
         $this->writeRoutes('<?php
@@ -453,6 +453,7 @@ final class ApplicationTest extends TestCase
         $response = $app->run($this->createRequest('GET', '/health'));
 
         $this->assertSame('test-id', $response->getHeaderLine('X-Request-Id'));
+        $this->assertFalse($response->hasHeader('X-Order'));
     }
 
     public function testBootFailsForGlobalMiddlewareSplitIntoADottedFile(): void
@@ -461,7 +462,32 @@ final class ApplicationTest extends TestCase
 
         $e = $this->assertThrows(InvalidConfigException::class, fn () => new Application($this->tmpDir));
 
-        $this->assertSame('Config middleware must list middleware class names; the entry at key extra is array.', $e->getMessage());
+        $this->assertSame('Config middleware must be a list of middleware class names without string keys; it has the key extra.', $e->getMessage());
+    }
+
+    public function testBootFailsForGlobalMiddlewareSplitNextToAList(): void
+    {
+        $this->writeConfig('middleware.php', '<?php return [\Sloop\Tests\Unit\Foundation\Stub\XOrderMiddleware::class];');
+        $this->writeConfig('middleware.extra.php', '<?php return [\Sloop\Tests\Unit\Foundation\Stub\XRequestIdMiddleware::class];');
+
+        $e = $this->assertThrows(InvalidConfigException::class, fn () => new Application($this->tmpDir));
+
+        $this->assertStringStartsWith('Config middleware is a list, so ', $e->getMessage());
+    }
+
+    public function testBootFailsForGlobalMiddlewareThatIsNotAnArray(): void
+    {
+        $configDir = $this->tmpDir . '/other-config';
+        mkdir($configDir);
+        mkdir($this->tmpDir . '/no-config-dir');
+        Config::load($configDir);
+
+        $e = $this->assertThrows(
+            InvalidConfigException::class,
+            fn () => Config::withConfig(['middleware' => 'oops'], fn () => new Application($this->tmpDir . '/no-config-dir')),
+        );
+
+        $this->assertSame('Config middleware must be a list of middleware class names, string given.', $e->getMessage());
     }
 
     public function testRouteLevelMiddlewareIsExecuted(): void
@@ -690,11 +716,23 @@ final class ApplicationTest extends TestCase
         $this->assertSame('vendor1=value1,vendor2=value2', $response->getHeaderLine('tracestate'));
     }
 
-    public function testMiddlewareListedUnderNamesIsExecuted(): void
+    public function testBootFailsForMiddlewareListedUnderNames(): void
     {
         file_put_contents(
             $this->tmpDir . '/config/middleware.php',
-            '<?php return ["request_id" => \Sloop\Tests\Unit\Foundation\Stub\XRequestIdMiddleware::class];',
+            '<?php return [\Sloop\Tests\Unit\Foundation\Stub\XOrderMiddleware::class, "request_id" => \Sloop\Tests\Unit\Foundation\Stub\XRequestIdMiddleware::class];',
+        );
+
+        $e = $this->assertThrows(InvalidConfigException::class, fn () => new Application($this->tmpDir));
+
+        $this->assertSame('Config middleware must be a list of middleware class names without string keys; it has the key request_id.', $e->getMessage());
+    }
+
+    public function testGlobalMiddlewareWithGappedIntegerKeysIsExecuted(): void
+    {
+        file_put_contents(
+            $this->tmpDir . '/config/middleware.php',
+            '<?php return [2 => \Sloop\Tests\Unit\Foundation\Stub\XRequestIdMiddleware::class];',
         );
         $this->writeRoutes('<?php
             $router->get("/health", \Sloop\Tests\Unit\Foundation\Stub\HealthController::class, "check");
@@ -703,7 +741,6 @@ final class ApplicationTest extends TestCase
         $app      = new Application($this->tmpDir);
         $response = $app->run($this->createRequest('GET', '/health'));
 
-        $this->assertSame(200, $response->getStatusCode());
         $this->assertSame('test-id', $response->getHeaderLine('X-Request-Id'));
     }
 

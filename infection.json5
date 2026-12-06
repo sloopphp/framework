@@ -131,11 +131,11 @@
         },
         "IncrementInteger": {
             "ignore": [
-                // Application::createServerRequestFromGlobals::1342 reads php://input,
+                // Application::createServerRequestFromGlobals::1348 reads php://input,
                 // which a PHPUnit process cannot fill: it is always '' there, so the
                 // offset argument cannot change what is read in a test. The limit
                 // logic itself is in RawBody, which is tested with a reader closure.
-                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1342",
+                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1348",
                 // CombiningRun::segmentHolds splits a segment into code points. In
                 // pairs, each pair's NFKD ends with the second one's non-starters
                 // added to the first one's when the second has no starter, so the
@@ -327,10 +327,10 @@
             ]
         },
         "FalseValue": {
-            // Application::createServerRequestFromGlobals::1342: see IncrementInteger
+            // Application::createServerRequestFromGlobals::1348: see IncrementInteger
             // (php://input is always '' in a PHPUnit process).
             "ignore": [
-                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1342",
+                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1348",
                 // Validator::hasDottedName only lets assertDistinctErrorKeys skip
                 // the comparison when no field name has a dot; answering true
                 // runs the comparison, which finds nothing for such names (see
