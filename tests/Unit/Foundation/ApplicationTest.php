@@ -54,6 +54,7 @@ use Sloop\Tests\Unit\Foundation\Stub\InvalidChannelFactory;
 use Sloop\Tests\Unit\Foundation\Stub\MiddlewareWithUnboundDependency;
 use Sloop\Tests\Unit\Foundation\Stub\TestChannelFactory;
 use Sloop\Tests\Unit\Foundation\Stub\UnboundDependency;
+use Sloop\Tests\Unit\Http\Stub\DiService;
 use Sloop\Validation\ValidationMessages;
 
 /*
@@ -514,6 +515,28 @@ final class ApplicationTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame('test-id', $response->getHeaderLine('X-Request-Id'));
+    }
+
+    public function testRefusesAClassTypedParameterNamedLikeARouteParameterOfAGroupPrefix(): void
+    {
+        $this->writeRoutes('<?php
+            $router->group(["prefix" => "/users/{id}"], function ($router) {
+                $router->get("/edit", \Sloop\Tests\Unit\Http\Stub\DiController::class, "serviceNamedLikeARouteParameter");
+            });
+        ');
+
+        $app     = new Application($this->tmpDir);
+        $handler = $this->captureLog($app);
+
+        $response = $app->run($this->createRequest('GET', '/users/7/edit'));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $exception = $handler->getRecords()[0]->context['exception'] ?? null;
+        $this->assertInstanceOf(\LogicException::class, $exception);
+        $this->assertSame(
+            'Route parameter "id" cannot be passed to ' . DiService::class . ' $id: a parameter of a class type does not read the route; give it another name.',
+            $exception->getMessage(),
+        );
     }
 
     public function testRouteWithoutMiddlewareIsNotAffected(): void
