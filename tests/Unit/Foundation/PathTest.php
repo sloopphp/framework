@@ -274,6 +274,13 @@ final class PathTest extends TestCase
         $this->assertSame(Path::storage(), Path::storage('logs/..'));
     }
 
+    public function testStorageKeepsATrailingSeparatorWhenDotDotFoldsBackToTheDirectory(): void
+    {
+        Path::init($this->fixturePath);
+
+        $this->assertSame(Path::storage() . DIRECTORY_SEPARATOR, Path::storage('logs/../'));
+    }
+
     public function testStorageKeepsATrailingSeparator(): void
     {
         Path::init($this->fixturePath);

@@ -508,7 +508,21 @@
                 // Arr::last returns end($array) for the callback-less case. The
                 // fall-through calls first() on the reversed array with a null
                 // callback, which resolves to the same element.
-                "Sloop\\Support\\Arr::last::181"
+                "Sloop\\Support\\Arr::last::181",
+                // Path::join returns the base for an empty path. The fall-through
+                // splits the empty string into one empty segment, which is
+                // dropped, finds no trailing separator, and returns the base too.
+                "Sloop\\Foundation\\Path::join::210"
+            ]
+        },
+        "UnwrapStrReplace": {
+            // Path::join turns "\" into "/" only when DIRECTORY_SEPARATOR is "\"
+            // (Windows). Infection runs on Linux, where the condition is false
+            // and the str_replace() is never reached, so unwrapping it changes
+            // nothing. PathTest::testFoldsBackslashesAndJoinsWithTheWindowsSeparator
+            // fixes the Windows behaviour on the Windows CI.
+            "ignore": [
+                "Sloop\\Foundation\\Path::join::216"
             ]
         },
         "CloneRemoval": {
