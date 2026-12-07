@@ -179,6 +179,10 @@ final class ValidatorTest extends TestCase
             ['a.0.x' => Rule::list(Rule::int())->maxCount(3), 'a' => Rule::list(Rule::shape(['x.0' => Rule::int()]))->maxCount(3)],
             'Field "a.0.x" element and field "a" element key "x.0" would both report their errors under "a.0.x.0"',
         ];
+        yield 'trailing dot and a key starting with a dot' => [
+            ['a.' => Rule::shape(['b' => Rule::int()]), 'a' => Rule::shape(['.b' => Rule::int()])],
+            'Field "a." key "b" and field "a" key ".b" would both report their errors under "a..b"',
+        ];
     }
 
     /**
