@@ -29,9 +29,9 @@ final class ShapeRule extends ArrayRule
     /**
      * Create a rule set for a shape field.
      *
-     * @param  array<array-key, FieldRule<covariant mixed>>                $fields          Rules of each key, named (PHP turns a numeric key into an int, which is refused here)
+     * @param  array<array-key, FieldRule<covariant mixed>>                $fields          Rules of each key, named (PHP turns a numeric key into an int; it and an empty key are refused here)
      * @param  list<ArraySanitize|Closure(array<array-key, mixed>): mixed> $arraySanitizers Applied in order once the value is an array
-     * @throws InvalidArgumentException                                    When no key is declared, a key is not a name, or the keys' rules are refused the way Validator refuses them, apart from the messages of using() and the count bound of a list(), which the validator holding the shape checks
+     * @throws InvalidArgumentException                                    When no key is declared, a key is a number or empty, or the keys' rules are refused the way Validator refuses them, apart from the messages of using() and the count bound of a list(), which the validator holding the shape checks
      */
     public function __construct(
         /** @var array<array-key, FieldRule<covariant mixed>> */
@@ -47,6 +47,11 @@ final class ShapeRule extends ArrayRule
                 throw new InvalidArgumentException(
                     'shape() needs named keys, and ' . $key . ' is a number: PHP turns a numeric key into an int, '
                     . 'which cannot name a field.',
+                );
+            }
+            if ($key === '') {
+                throw new InvalidArgumentException(
+                    'shape() needs named keys, and one key is empty, which messages and error keys cannot show; give the key a name.',
                 );
             }
             $named[$key] = $rule;

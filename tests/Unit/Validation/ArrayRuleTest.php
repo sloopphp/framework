@@ -597,6 +597,17 @@ final class ArrayRuleTest extends TestCase
         $this->assertSame('Every quantity has to be a whole number.', $errors['v.0'][0]->message);
     }
 
+    public function testAShapeRefusesAnEmptyKeyEvenWithALabel(): void
+    {
+        $this->assertSame(
+            'shape() needs named keys, and one key is empty, which messages and error keys cannot show; give the key a name.',
+            $this->assertThrows(
+                InvalidArgumentException::class,
+                static fn (): mixed => Rule::shape(['a' => Rule::int(), '' => Rule::int()->label('Count')]),
+            )->getMessage(),
+        );
+    }
+
     public function testAShapeRefusesAKeyThatIsNotAName(): void
     {
         $this->assertSame(

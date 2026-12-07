@@ -70,9 +70,9 @@ final class Validator
     /**
      * Create a validator.
      *
-     * @param  array<array-key, FieldRule<covariant mixed>> $rules Field rules keyed by field name (PHP turns a numeric key into an int, which is refused here)
+     * @param  array<array-key, FieldRule<covariant mixed>> $rules Field rules keyed by field name (PHP turns a numeric key into an int; it and an empty name are refused here)
      * @param  ClockInterface|null                          $clock Clock the rules comparing with the current time read; null for the system clock
-     * @throws InvalidArgumentException                     When a field name is a number; two declarations would report their errors under the same key
+     * @throws InvalidArgumentException                     When a field name is a number or empty; two declarations would report their errors under the same key
      *                                                      (a dot in a field name or a key of a shape making it the key of another); a rule names a field that has no rule; a same() / different() side cannot be compared;
      *                                                      a comparison names its own field, or an order or containment comparison names a field of another type;
      *                                                      notContainsField() is declared without maxLength() / exactLength() in code points or bytes;
@@ -146,6 +146,11 @@ final class Validator
                 throw new InvalidArgumentException(
                     'Validator needs named fields, and ' . $field . ' is a number: PHP turns a numeric key into an int, '
                     . 'which cannot name a field.',
+                );
+            }
+            if ($field === '') {
+                throw new InvalidArgumentException(
+                    'Validator needs named fields, and one field name is empty, which messages and error keys cannot show; give the field a name.',
                 );
             }
             $named[$field] = $rule;

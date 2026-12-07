@@ -77,6 +77,39 @@ final class ValidatorTest extends TestCase
         );
     }
 
+    /**
+     * @return iterable<string, array{FieldRule<covariant mixed>}>
+     */
+    public static function rulesForAnEmptyName(): iterable
+    {
+        yield 'without a label' => [Rule::string()->required()];
+        yield 'with a label' => [Rule::string()->required()->label('Nickname')];
+    }
+
+    /**
+     * @param FieldRule<covariant mixed> $rule
+     */
+    #[DataProvider('rulesForAnEmptyName')]
+    public function testAnEmptyFieldNameIsRefused(FieldRule $rule): void
+    {
+        $thrown = $this->assertThrows(
+            InvalidArgumentException::class,
+            static fn () => new Validator(['name' => Rule::string(), '' => $rule]),
+        );
+        self::assertSame(
+            'Validator needs named fields, and one field name is empty, which messages and error keys cannot show; give the field a name.',
+            $thrown->getMessage(),
+        );
+    }
+
+    public function testWithRefusesAnEmptyFieldName(): void
+    {
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            static fn () => new Validator(['name' => Rule::string()])->with('', Rule::int()),
+        );
+    }
+
     // ---------------------------------------------------------------
     // Error keys of two declarations that coincide
     // ---------------------------------------------------------------
@@ -146,9 +179,9 @@ final class ValidatorTest extends TestCase
             ['a.0.x' => Rule::list(Rule::int())->maxCount(3), 'a' => Rule::list(Rule::shape(['x.0' => Rule::int()]))->maxCount(3)],
             'Field "a.0.x" element and field "a" element key "x.0" would both report their errors under "a.0.x.0"',
         ];
-        yield 'trailing dot and an empty key' => [
-            ['a.' => Rule::int(), 'a' => Rule::shape(['' => Rule::int()])],
-            'Field "a." and field "a" key "" would both report their errors under "a."',
+        yield 'trailing dot and a key starting with a dot' => [
+            ['a.' => Rule::shape(['b' => Rule::int()]), 'a' => Rule::shape(['.b' => Rule::int()])],
+            'Field "a." key "b" and field "a" key ".b" would both report their errors under "a..b"',
         ];
     }
 
