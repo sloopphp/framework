@@ -269,7 +269,7 @@ abstract class FieldRule
         }
         if ($label === '') {
             throw new InvalidArgumentException(
-                'label() needs a name to show in messages, and an empty label shows none; leave label() out to show the field name.',
+                'label() needs a name to show in messages, and an empty label shows none; leave label() out to show the field name, key or position.',
             );
         }
 

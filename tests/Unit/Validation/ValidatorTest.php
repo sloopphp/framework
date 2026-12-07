@@ -648,23 +648,17 @@ final class ValidatorTest extends TestCase
         $this->assertSame('The label has already been set.', $e->getMessage());
     }
 
-    /**
-     * @return iterable<string, array{Closure(): mixed}>
-     */
-    public static function emptyLabels(): iterable
+    public function testAnEmptyLabelIsRefusedWhenItIsGiven(): void
     {
-        yield 'on a field' => [static fn (): mixed => Rule::string()->label('')];
-        yield 'on a key of a shape' => [static fn (): mixed => Rule::shape(['b' => Rule::int()->label('')])];
-        yield 'on the element of a list' => [static fn (): mixed => Rule::list(Rule::int()->label(''))->maxCount(3)];
-    }
-
-    #[DataProvider('emptyLabels')]
-    public function testAnEmptyLabelIsRefusedWhenItIsGiven(Closure $declare): void
-    {
-        $e = $this->assertThrows(InvalidArgumentException::class, $declare);
+        // label() throws as it is called, so a rule that becomes a key of a
+        // shape or the element of a list is refused the same way.
+        $e = $this->assertThrows(InvalidArgumentException::class, static fn () => Rule::int()->label(''));
 
         $this->assertSame(InvalidArgumentException::class, $e::class);
-        $this->assertSame('label() needs a name to show in messages, and an empty label shows none; leave label() out to show the field name.', $e->getMessage());
+        $this->assertSame(
+            'label() needs a name to show in messages, and an empty label shows none; leave label() out to show the field name, key or position.',
+            $e->getMessage(),
+        );
     }
 
     public function testAnEmptyLabelAfterALabelReportsTheSecondLabel(): void
