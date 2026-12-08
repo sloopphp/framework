@@ -182,10 +182,10 @@ final class Rule
      *
      * Keys of the input without a rule are dropped.
      *
-     * @param  array<array-key, FieldRule<covariant mixed>>                              $fields        Rules of each key, named (a numeric or empty key is refused)
+     * @param  array<array-key, FieldRule<covariant mixed>>                              $fields        Rules of each key, named (a numeric key, an empty key and a key in invalid UTF-8 are refused)
      * @param  ArraySanitize|(Closure(array<array-key, mixed>): array<array-key, mixed>) ...$sanitizers Applied in order once the value is an array
      * @return ShapeRule
-     * @throws \InvalidArgumentException                                                 When no key is declared, a key is a number or empty, or the keys' rules are refused the way Validator refuses them, apart from the messages of using() and the count bound of a list(), which the validator holding the shape checks
+     * @throws \InvalidArgumentException                                                 When no key is declared, a key is a number, empty or in invalid UTF-8, or the keys' rules are refused the way Validator refuses them, apart from the messages of using() and the count bound of a list(), which the validator holding the shape checks
      */
     public static function shape(array $fields, ArraySanitize|Closure ...$sanitizers): ShapeRule
     {

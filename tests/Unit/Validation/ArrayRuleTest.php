@@ -608,6 +608,17 @@ final class ArrayRuleTest extends TestCase
         );
     }
 
+    public function testAShapeRefusesAKeyInInvalidUtf8(): void
+    {
+        $this->assertSame(
+            'shape() needs keys in valid UTF-8, got invalid UTF-8 at position 1.',
+            $this->assertThrows(
+                InvalidArgumentException::class,
+                static fn (): mixed => Rule::shape(['a' => Rule::int(), "b\xFF" => Rule::int()->label('B')]),
+            )->getMessage(),
+        );
+    }
+
     public function testAShapeRefusesAKeyThatIsNotAName(): void
     {
         $this->assertSame(
