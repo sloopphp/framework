@@ -256,15 +256,21 @@ abstract class FieldRule
     /**
      * Name to show in messages in place of the field name.
      *
-     * @param  string         $label Display name
+     * @param  string                   $label Display name, not empty
      * @return static
-     * @throws LogicException When a label has already been set
+     * @throws LogicException           When a label has already been set
+     * @throws InvalidArgumentException When the label is empty
      */
     #[\NoDiscard('FieldRule::label() returns a new rule. The original is not modified.')]
     public function label(string $label): static
     {
         if ($this->displayLabel !== null) {
             throw new LogicException('The label has already been set.');
+        }
+        if ($label === '') {
+            throw new InvalidArgumentException(
+                'label() needs a name to show in messages, and an empty label shows none; leave label() out to show the field name, key or position.',
+            );
         }
 
         $copy               = clone $this;

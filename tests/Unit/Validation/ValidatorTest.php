@@ -648,6 +648,27 @@ final class ValidatorTest extends TestCase
         $this->assertSame('The label has already been set.', $e->getMessage());
     }
 
+    public function testAnEmptyLabelIsRefusedWhenItIsGiven(): void
+    {
+        // label() throws as it is called, so a rule that becomes a key of a
+        // shape or the element of a list is refused the same way.
+        $e = $this->assertThrows(InvalidArgumentException::class, static fn () => Rule::int()->label(''));
+
+        $this->assertSame(InvalidArgumentException::class, $e::class);
+        $this->assertSame(
+            'label() needs a name to show in messages, and an empty label shows none; leave label() out to show the field name, key or position.',
+            $e->getMessage(),
+        );
+    }
+
+    public function testAnEmptyLabelAfterALabelReportsTheSecondLabel(): void
+    {
+        $e = $this->assertThrows(LogicException::class, static fn () => Rule::string()->label('a')->label(''));
+
+        $this->assertSame(LogicException::class, $e::class);
+        $this->assertSame('The label has already been set.', $e->getMessage());
+    }
+
     /**
      * @return iterable<string, array{Closure(): mixed}>
      */
