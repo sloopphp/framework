@@ -178,11 +178,15 @@ final class Validator
      * @param  string                     $field Field name
      * @param  FieldRule<covariant mixed> $rule  Rules of the field
      * @return self
-     * @throws InvalidArgumentException   When the field already has rules, or the new set of rules is refused the way the constructor refuses it
+     * @throws InvalidArgumentException   When the field name is in invalid UTF-8, the field already has rules, or the new set of rules is refused the way the constructor refuses it
      */
     #[\NoDiscard('Validator::with() returns a new Validator. The original is not modified.')]
     public function with(string $field, FieldRule $rule): self
     {
+        // Checked here, as the constructor would report the position of the name among all the fields.
+        if (!mb_check_encoding($field, 'UTF-8')) {
+            throw new InvalidArgumentException('with() needs a field name in valid UTF-8.');
+        }
         if (\array_key_exists($field, $this->rules)) {
             throw new InvalidArgumentException('Field "' . $field . '" already has rules.');
         }

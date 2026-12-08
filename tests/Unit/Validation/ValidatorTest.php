@@ -124,10 +124,11 @@ final class ValidatorTest extends TestCase
 
     public function testWithRefusesAFieldNameInInvalidUtf8(): void
     {
-        $this->assertThrows(
+        $thrown = $this->assertThrows(
             InvalidArgumentException::class,
-            static fn () => new Validator(['name' => Rule::string()])->with("\xFF", Rule::int()),
+            static fn () => new Validator(['name' => Rule::string(), 'x' => Rule::int()])->with("\xFF", Rule::int()),
         );
+        self::assertSame('with() needs a field name in valid UTF-8.', $thrown->getMessage());
     }
 
     public function testFieldNamesInMultibyteUtf8AreAccepted(): void
