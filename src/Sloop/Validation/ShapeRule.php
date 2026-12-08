@@ -29,9 +29,9 @@ final class ShapeRule extends ArrayRule
     /**
      * Create a rule set for a shape field.
      *
-     * @param  array<array-key, FieldRule<covariant mixed>>                $fields          Rules of each key, named (PHP turns a numeric key into an int; it and an empty key are refused here)
+     * @param  array<array-key, FieldRule<covariant mixed>>                $fields          Rules of each key, named (PHP turns a numeric key into an int; it, an empty key and a key in invalid UTF-8 are refused here)
      * @param  list<ArraySanitize|Closure(array<array-key, mixed>): mixed> $arraySanitizers Applied in order once the value is an array
-     * @throws InvalidArgumentException                                    When no key is declared, a key is a number or empty, or the keys' rules are refused the way Validator refuses them, apart from the messages of using() and the count bound of a list(), which the validator holding the shape checks
+     * @throws InvalidArgumentException                                    When no key is declared, a key is a number, empty or in invalid UTF-8, or the keys' rules are refused the way Validator refuses them, apart from the messages of using() and the count bound of a list(), which the validator holding the shape checks
      */
     public function __construct(
         /** @var array<array-key, FieldRule<covariant mixed>> */
@@ -52,6 +52,12 @@ final class ShapeRule extends ArrayRule
             if ($key === '') {
                 throw new InvalidArgumentException(
                     'shape() needs named keys, and one key is empty, which messages and error keys cannot show; give the key a name.',
+                );
+            }
+            if (!mb_check_encoding($key, 'UTF-8')) {
+                // The key stays out of the message, which would carry the same bytes.
+                throw new InvalidArgumentException(
+                    'shape() needs keys in valid UTF-8, got invalid UTF-8 at position ' . \count($named) . '.',
                 );
             }
             $named[$key] = $rule;

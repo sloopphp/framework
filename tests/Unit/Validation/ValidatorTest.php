@@ -110,6 +110,34 @@ final class ValidatorTest extends TestCase
         );
     }
 
+    public function testAFieldNameInInvalidUtf8IsRefused(): void
+    {
+        $thrown = $this->assertThrows(
+            InvalidArgumentException::class,
+            static fn () => new Validator(['name' => Rule::string(), "a\xFF" => Rule::string()->label('A')]),
+        );
+        self::assertSame(
+            'Validator needs field names in valid UTF-8, got invalid UTF-8 at position 1.',
+            $thrown->getMessage(),
+        );
+    }
+
+    public function testWithRefusesAFieldNameInInvalidUtf8(): void
+    {
+        $thrown = $this->assertThrows(
+            InvalidArgumentException::class,
+            static fn () => new Validator(['name' => Rule::string(), 'x' => Rule::int()])->with("\xFF", Rule::int()),
+        );
+        self::assertSame('with() needs a field name in valid UTF-8.', $thrown->getMessage());
+    }
+
+    public function testFieldNamesInMultibyteUtf8AreAccepted(): void
+    {
+        $result = new Validator(['名前' => Rule::string()->required()])->validate([]);
+
+        $this->assertSame(['名前' => ['The 名前 field is required.']], self::messages($result->errors()));
+    }
+
     // ---------------------------------------------------------------
     // Error keys of two declarations that coincide
     // ---------------------------------------------------------------
@@ -659,6 +687,17 @@ final class ValidatorTest extends TestCase
             'label() needs a name to show in messages, and an empty label shows none; leave label() out to show the field name, key or position.',
             $e->getMessage(),
         );
+    }
+
+    public function testALabelInInvalidUtf8IsRefusedWhenItIsGiven(): void
+    {
+        $e = $this->assertThrows(
+            InvalidArgumentException::class,
+            static fn () => Rule::string()->label(mb_convert_encoding('名前', 'SJIS', 'UTF-8')),
+        );
+
+        $this->assertSame(InvalidArgumentException::class, $e::class);
+        $this->assertSame('label() needs a name in valid UTF-8.', $e->getMessage());
     }
 
     public function testAnEmptyLabelAfterALabelReportsTheSecondLabel(): void

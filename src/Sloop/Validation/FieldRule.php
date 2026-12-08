@@ -256,10 +256,10 @@ abstract class FieldRule
     /**
      * Name to show in messages in place of the field name.
      *
-     * @param  string                   $label Display name, not empty
+     * @param  string                   $label Display name, not empty, in valid UTF-8
      * @return static
      * @throws LogicException           When a label has already been set
-     * @throws InvalidArgumentException When the label is empty
+     * @throws InvalidArgumentException When the label is empty or in invalid UTF-8
      */
     #[\NoDiscard('FieldRule::label() returns a new rule. The original is not modified.')]
     public function label(string $label): static
@@ -271,6 +271,9 @@ abstract class FieldRule
             throw new InvalidArgumentException(
                 'label() needs a name to show in messages, and an empty label shows none; leave label() out to show the field name, key or position.',
             );
+        }
+        if (!mb_check_encoding($label, 'UTF-8')) {
+            throw new InvalidArgumentException('label() needs a name in valid UTF-8.');
         }
 
         $copy               = clone $this;

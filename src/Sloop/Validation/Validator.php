@@ -70,9 +70,9 @@ final class Validator
     /**
      * Create a validator.
      *
-     * @param  array<array-key, FieldRule<covariant mixed>> $rules Field rules keyed by field name (PHP turns a numeric key into an int; it and an empty name are refused here)
+     * @param  array<array-key, FieldRule<covariant mixed>> $rules Field rules keyed by field name (PHP turns a numeric key into an int; it, an empty name and a name in invalid UTF-8 are refused here)
      * @param  ClockInterface|null                          $clock Clock the rules comparing with the current time read; null for the system clock
-     * @throws InvalidArgumentException                     When a field name is a number or empty; two declarations would report their errors under the same key
+     * @throws InvalidArgumentException                     When a field name is a number, empty or in invalid UTF-8; two declarations would report their errors under the same key
      *                                                      (a dot in a field name or a key of a shape making it the key of another); a rule names a field that has no rule; a same() / different() side cannot be compared;
      *                                                      a comparison names its own field, or an order or containment comparison names a field of another type;
      *                                                      notContainsField() is declared without maxLength() / exactLength() in code points or bytes;
@@ -153,6 +153,12 @@ final class Validator
                     'Validator needs named fields, and one field name is empty, which messages and error keys cannot show; give the field a name.',
                 );
             }
+            if (!mb_check_encoding($field, 'UTF-8')) {
+                // The name stays out of the message, which would carry the same bytes.
+                throw new InvalidArgumentException(
+                    'Validator needs field names in valid UTF-8, got invalid UTF-8 at position ' . \count($named) . '.',
+                );
+            }
             $named[$field] = $rule;
         }
         self::assertDistinctErrorKeys($named);
@@ -172,11 +178,15 @@ final class Validator
      * @param  string                     $field Field name
      * @param  FieldRule<covariant mixed> $rule  Rules of the field
      * @return self
-     * @throws InvalidArgumentException   When the field already has rules, or the new set of rules is refused the way the constructor refuses it
+     * @throws InvalidArgumentException   When the field name is in invalid UTF-8, the field already has rules, or the new set of rules is refused the way the constructor refuses it
      */
     #[\NoDiscard('Validator::with() returns a new Validator. The original is not modified.')]
     public function with(string $field, FieldRule $rule): self
     {
+        // Checked here, as the constructor would report the position of the name among all the fields.
+        if (!mb_check_encoding($field, 'UTF-8')) {
+            throw new InvalidArgumentException('with() needs a field name in valid UTF-8.');
+        }
         if (\array_key_exists($field, $this->rules)) {
             throw new InvalidArgumentException('Field "' . $field . '" already has rules.');
         }
