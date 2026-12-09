@@ -299,11 +299,20 @@ final class Application implements RequestHandlerInterface
      */
     public function run(?ServerRequestInterface $serverRequest = null): ResponseInterface
     {
-        // The request built from the globals reads the method from the same place.
-        $method   = $serverRequest?->getMethod() ?? Arr::getString($_SERVER, 'REQUEST_METHOD', 'GET');
+        $method   = $serverRequest?->getMethod() ?? self::methodFromGlobals();
         $response = $this->respond($serverRequest);
 
         return $method === 'HEAD' ? $response->withBody(Stream::create('')) : $response;
+    }
+
+    /**
+     * The request method as the globals give it; run() and the request built from the globals both read it here.
+     *
+     * @return string
+     */
+    private static function methodFromGlobals(): string
+    {
+        return Arr::getString($_SERVER, 'REQUEST_METHOD', 'GET');
     }
 
     /**
@@ -1342,7 +1351,7 @@ final class Application implements RequestHandlerInterface
      */
     private function createServerRequestFromGlobals(): ServerRequestInterface|ResponseInterface
     {
-        $method  = Arr::getString($_SERVER, 'REQUEST_METHOD', 'GET');
+        $method  = self::methodFromGlobals();
         $uri     = Arr::getString($_SERVER, 'REQUEST_URI', '/');
         $headers = \function_exists('getallheaders') ? getallheaders() : [];
 

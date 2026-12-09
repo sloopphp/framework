@@ -347,13 +347,17 @@ final class ApplicationTest extends TestCase
 
     public function testHeadWhoseRequestCannotBeReadAnswers400WithoutABody(): void
     {
-        $backup = $_SERVER;
+        $backup = [$_SERVER, $_GET, $_POST, $_COOKIE, $_FILES];
         try {
             $_SERVER = ['REQUEST_METHOD' => 'HEAD', 'REQUEST_URI' => 'http://:80/'];
+            $_GET    = [];
+            $_POST   = [];
+            $_COOKIE = [];
+            $_FILES  = [];
 
             $response = new Application($this->tmpDir)->run();
         } finally {
-            $_SERVER = $backup;
+            [$_SERVER, $_GET, $_POST, $_COOKIE, $_FILES] = $backup;
         }
 
         $this->assertSame(400, $response->getStatusCode());

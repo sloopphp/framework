@@ -131,11 +131,11 @@
         },
         "IncrementInteger": {
             "ignore": [
-                // Application::createServerRequestFromGlobals::1371 reads php://input,
+                // Application::createServerRequestFromGlobals::1380 reads php://input,
                 // which a PHPUnit process cannot fill: it is always '' there, so the
                 // offset argument cannot change what is read in a test. The limit
                 // logic itself is in RawBody, which is tested with a reader closure.
-                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1371",
+                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1380",
                 // CombiningRun::segmentHolds splits a segment into code points. In
                 // pairs, each pair's NFKD ends with the second one's non-starters
                 // added to the first one's when the second has no starter, so the
@@ -301,13 +301,13 @@
         "Coalesce": {
             // Str::camel reads its memo with `??`. The mutation makes the
             // method recompute and overwrite the cache with the same value.
-            // Application::respond::335 passes a placeholder request to the security
+            // Application::respond::344 passes a placeholder request to the security
             // headers middleware when none could be built; the middleware does
             // not read the request, so always passing the placeholder gives the
             // same response.
             "ignore": [
                 "Sloop\\Support\\Str::camel",
-                "Sloop\\Foundation\\Application::respond::335",
+                "Sloop\\Foundation\\Application::respond::344",
                 // Validator::sharedKey takes, step by step, whichever of two
                 // meeting keys is not an element. Where both are steps, meeting
                 // means they are the same step, so reading the other key first
@@ -327,10 +327,10 @@
             ]
         },
         "FalseValue": {
-            // Application::createServerRequestFromGlobals::1371: see IncrementInteger
+            // Application::createServerRequestFromGlobals::1380: see IncrementInteger
             // (php://input is always '' in a PHPUnit process).
             "ignore": [
-                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1371",
+                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1380",
                 // Validator::hasDottedName only lets assertDistinctErrorKeys skip
                 // the comparison when no field name has a dot; answering true
                 // runs the comparison, which finds nothing for such names (see
