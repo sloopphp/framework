@@ -8,6 +8,7 @@ use PDO;
 use ReflectionProperty;
 use Sloop\Database\Connection;
 use Sloop\Database\ConnectionManager;
+use Sloop\Database\Dialect;
 use Sloop\Database\Factory\PdoConnectionFactory;
 use Sloop\Database\Query\Expression;
 use Sloop\Database\Replica\InMemoryDeadReplicaCache;
@@ -358,6 +359,37 @@ final class ConnectionManagerTest extends IntegrationTestCase
             }
 
             $primary->statement('DROP TABLE IF EXISTS ' . self::READ_ROUTE_TABLE);
+        }
+    }
+
+    public function testAPersistentPoolWithoutATimeoutDoesNotInheritTheTimeoutAnotherPoolLeft(): void
+    {
+        // Two managers stand for two requests reusing one persistent session:
+        // persistent handles are shared per DSN, username and password. The
+        // first pool leaves a timeout on the session; the second sets none and
+        // must run under the server's global value, not the leftover.
+        $timed               = self::defaultConfig();
+        $timed['persistent'] = true;
+        $timed['query_timeout_ms'] = 1234;
+        $untimed                   = self::defaultConfig();
+        $untimed['persistent']     = true;
+
+        $first    = $this->manager($timed)->connection();
+        $variable = $first->dialect() === Dialect::MySQL ? 'max_execution_time' : 'max_statement_time';
+        $probe    = 'SELECT CONNECTION_ID() AS id, @@SESSION.' . $variable . ' AS session_value, @@GLOBAL.' . $variable . ' AS global_value';
+
+        // The first query leaves the timeout on the persistent session, so
+        // everything from there on runs inside the try that takes it off.
+        try {
+            $left = $first->query($probe)->asArray()[0];
+            $this->assertNotEquals($left['global_value'], $left['session_value'], 'the first pool did not leave its timeout');
+
+            $after = $this->manager($untimed)->connection()->query($probe)->asArray()[0];
+
+            $this->assertSame($left['id'], $after['id'], 'the second pool did not reuse the session');
+            $this->assertEquals($after['global_value'], $after['session_value']);
+        } finally {
+            $first->statement('SET SESSION ' . $variable . ' = DEFAULT');
         }
     }
 

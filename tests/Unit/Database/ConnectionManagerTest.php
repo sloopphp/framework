@@ -2408,6 +2408,66 @@ final class ConnectionManagerTest extends TestCase
         $manager->connection(writable: false)->query('SELECT 1');
     }
 
+    public function testAPersistentPoolWithoutATimeoutSetsTheSessionTimeoutBackToTheDefault(): void
+    {
+        $pdo     = $this->primaryPdoExpectingTimeout('SET SESSION max_execution_time = DEFAULT');
+        $primary = new Connection($pdo, 'master');
+        $factory = new ScriptedConnectionFactory();
+        $factory->expectSuccess('primary.internal', 0, $primary);
+
+        $manager = $this->manager('master', [
+            'master' => [
+                'driver'     => 'mysql',
+                'host'       => 'primary.internal',
+                'database'   => 'app',
+                'persistent' => true,
+            ],
+        ], $factory);
+
+        $manager->connection()->query('SELECT 1');
+    }
+
+    public function testAPersistentPoolWithATimeoutIssuesItsTimeout(): void
+    {
+        $pdo     = $this->primaryPdoExpectingTimeout('SET SESSION max_execution_time = 5000');
+        $primary = new Connection($pdo, 'master');
+        $factory = new ScriptedConnectionFactory();
+        $factory->expectSuccess('primary.internal', 0, $primary);
+
+        $manager = $this->manager('master', [
+            'master' => [
+                'driver'           => 'mysql',
+                'host'             => 'primary.internal',
+                'database'         => 'app',
+                'persistent'       => true,
+                'query_timeout_ms' => 5000,
+            ],
+        ], $factory);
+
+        $manager->connection()->query('SELECT 1');
+    }
+
+    public function testAPersistentReplicaWithoutATimeoutSetsTheSessionTimeoutBackToTheDefault(): void
+    {
+        $pdo     = $this->primaryPdoExpectingTimeout('SET SESSION max_execution_time = DEFAULT');
+        $replica = new Connection($pdo, 'replica');
+        $factory = new ScriptedConnectionFactory();
+        $factory->expectSuccess('replica.internal', 0, $replica);
+
+        $manager = $this->manager('master', [
+            'master' => [
+                'driver'       => 'mysql',
+                'host'         => 'primary.internal',
+                'database'     => 'app',
+                'read'         => [['host' => 'replica.internal']],
+                'health_check' => false,
+                'persistent'   => true,
+            ],
+        ], $factory);
+
+        $manager->connection(writable: false)->query('SELECT 1');
+    }
+
     public function testQueryTimeoutNotPropagatedWhenPoolConfigOmitsKey(): void
     {
         // Without query_timeout_ms in config, the manager skips

@@ -491,22 +491,29 @@ final class ConnectionManager
     /**
      * Forward the pool's query timeout into the Connection so it can lazy-apply on the first query.
      *
-     * Skipped when the pool does not configure a timeout. Probe connections
-     * built by probeReplicas() are intentionally bypassed: they only run a
-     * `DO 1` ping and would just burn an extra round trip on a dialect probe
-     * plus SET SESSION before being discarded.
+     * A persistent pool that configures no timeout has its session's timeout
+     * set back to the server's default instead, since the session may carry
+     * one left by another pool in an earlier request. A non-persistent pool
+     * that configures none is left alone: its session starts at the default.
+     * Probe connections built by probeReplicas() are intentionally bypassed:
+     * they only run a `DO 1` ping and would just burn an extra round trip on
+     * a dialect probe plus SET SESSION before being discarded.
      *
      * @param  Connection $connection Newly built Connection that has not yet executed a query
-     * @param  PoolConfig $pool       Pool config supplying queryTimeoutMs
+     * @param  PoolConfig $pool       Pool config supplying queryTimeoutMs and persistent
      * @return void
      */
     private function applyQueryTimeout(Connection $connection, PoolConfig $pool): void
     {
-        if ($pool->queryTimeoutMs === null) {
+        if ($pool->queryTimeoutMs !== null) {
+            $connection->setQueryTimeoutMs($pool->queryTimeoutMs);
+
             return;
         }
 
-        $connection->setQueryTimeoutMs($pool->queryTimeoutMs);
+        if ($pool->persistent) {
+            $connection->resetQueryTimeoutOnFirstQuery();
+        }
     }
 
     /**

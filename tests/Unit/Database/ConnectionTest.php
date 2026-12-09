@@ -1481,6 +1481,81 @@ final class ConnectionTest extends TestCase
         $connection->query('SELECT 1');
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function dialectAndResetProvider(): array
+    {
+        return [
+            'MySQL'   => ['8.0.37', 'SET SESSION max_execution_time = DEFAULT'],
+            'MariaDB' => ['10.11.11-MariaDB', 'SET SESSION max_statement_time = DEFAULT'],
+        ];
+    }
+
+    #[DataProvider('dialectAndResetProvider')]
+    public function testResetSetsTheTimeoutBackToTheDefaultOnceBeforeTheFirstQuery(string $versionString, string $expectedSql): void
+    {
+        $pdo = $this->createMock(PDO::class);
+        $this->scriptVersionQuery($pdo, $versionString);
+        $pdo->expects($this->once())
+            ->method('exec')
+            ->with($expectedSql)
+            ->willReturn(0);
+        $pdo->method('prepare')->willReturn($this->scriptedSelectStatement());
+
+        $connection = new Connection($pdo, 'test');
+        $connection->resetQueryTimeoutOnFirstQuery();
+
+        $connection->query('SELECT 1');
+        $connection->query('SELECT 2');
+    }
+
+    public function testResetDoesNotTouchTheServerUntilTheFirstQuery(): void
+    {
+        $pdo = $this->createMock(PDO::class);
+        $pdo->expects($this->never())->method('exec');
+        $pdo->expects($this->never())->method('query');
+
+        $connection = new Connection($pdo, 'test');
+        $connection->resetQueryTimeoutOnFirstQuery();
+    }
+
+    public function testAConfiguredTimeoutIsIssuedInsteadOfTheReset(): void
+    {
+        $pdo = $this->createMock(PDO::class);
+        $this->scriptVersionQuery($pdo, '8.0.37');
+        $pdo->expects($this->once())
+            ->method('exec')
+            ->with('SET SESSION max_execution_time = 5000')
+            ->willReturn(0);
+        $pdo->method('prepare')->willReturn($this->scriptedSelectStatement());
+
+        $connection = new Connection($pdo, 'test');
+        $connection->resetQueryTimeoutOnFirstQuery();
+        $connection->setQueryTimeoutMs(5000);
+
+        $connection->query('SELECT 1');
+    }
+
+    public function testSettingTheTimeoutToNullAfterAResetStillIssuesNothing(): void
+    {
+        $pdo = $this->createMock(PDO::class);
+        $this->scriptVersionQuery($pdo, '8.0.37');
+        $pdo->expects($this->once())
+            ->method('exec')
+            ->with('SET SESSION max_execution_time = 5000')
+            ->willReturn(0);
+        $pdo->method('prepare')->willReturn($this->scriptedSelectStatement());
+
+        $connection = new Connection($pdo, 'test');
+        $connection->resetQueryTimeoutOnFirstQuery();
+        $connection->setQueryTimeoutMs(5000);
+        $connection->query('SELECT 1');
+        $connection->setQueryTimeoutMs(null);
+
+        $connection->query('SELECT 2');
+    }
+
     public function testStatementAlsoTriggersQueryTimeoutApply(): void
     {
         // statement() shares the lazy apply hook with query() so DML/DDL
