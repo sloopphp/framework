@@ -106,6 +106,17 @@ final class Route
             return null;
         }
 
+        return $this->matchPath($path);
+    }
+
+    /**
+     * Try to match this route against a request path, whatever the method.
+     *
+     * @param  string                     $path Request URI path
+     * @return array<string, string>|null Route parameters, or null if the path does not match
+     */
+    public function matchPath(string $path): ?array
+    {
         if ($this->paramNames === []) {
             return $this->pattern === $path ? [] : null;
         }

@@ -10,6 +10,7 @@ use Monolog\Level;
 use Monolog\Logger;
 use Nyholm\Psr7\ServerRequest;
 use Nyholm\Psr7\Uri;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -362,6 +363,67 @@ final class ApplicationTest extends TestCase
 
         $this->assertSame(400, $response->getStatusCode());
         $this->assertSame('', (string) $response->getBody());
+    }
+
+    public function testAMethodThePathDoesNotAllowAnswers405WithAllow(): void
+    {
+        $this->writeRoutes('<?php
+            $router->get("/health", \Sloop\Tests\Unit\Foundation\Stub\HealthController::class, "check");
+            $router->delete("/users/{id}", \Sloop\Tests\Unit\Foundation\Stub\UserController::class, "find");
+        ');
+
+        $app = new Application($this->tmpDir);
+
+        foreach ([['POST', '/health', 'GET, HEAD'], ['OPTIONS', '/health', 'GET, HEAD'], ['PUT', '/users/7', 'DELETE'], ['GET', '/users/7', 'DELETE']] as [$method, $path, $allow]) {
+            $response = $app->run($this->createRequest($method, $path));
+            $body     = $this->decodeJsonBody($response);
+            $error    = $this->narrowToStringArray($body['error']);
+
+            $this->assertSame(405, $response->getStatusCode(), $method . ' ' . $path);
+            $this->assertSame($allow, $response->getHeaderLine('Allow'), $method . ' ' . $path);
+            $this->assertSame('Method Not Allowed', $error['message'], $method . ' ' . $path);
+        }
+    }
+
+    public function testHeadOnAPathWithoutAGetRouteAnswers405WithoutABody(): void
+    {
+        $this->writeRoutes('<?php
+            $router->post("/upload", \Sloop\Tests\Unit\Foundation\Stub\UploadController::class, "store");
+        ');
+
+        $response = new Application($this->tmpDir)->run($this->createRequest('HEAD', '/upload'));
+
+        $this->assertSame(405, $response->getStatusCode());
+        $this->assertSame('POST', $response->getHeaderLine('Allow'));
+        $this->assertSame('', (string) $response->getBody());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function methodsNotImplemented(): iterable
+    {
+        yield 'TRACE on a known path' => ['TRACE', '/health'];
+        yield 'CONNECT on a known path' => ['CONNECT', '/health'];
+        yield 'PROPFIND on a known path' => ['PROPFIND', '/health'];
+        yield 'PROPFIND on an unknown path' => ['PROPFIND', '/nonexistent'];
+        yield 'lowercase get' => ['get', '/health'];
+    }
+
+    #[DataProvider('methodsNotImplemented')]
+    public function testAMethodTheFrameworkDoesNotImplementAnswers501WhateverThePath(string $method, string $path): void
+    {
+        $this->writeRoutes('<?php
+            $router->get("/health", \Sloop\Tests\Unit\Foundation\Stub\HealthController::class, "check");
+        ');
+
+        $response = new Application($this->tmpDir)->run($this->createRequest($method, $path));
+        $body     = $this->decodeJsonBody($response);
+        $error    = $this->narrowToStringArray($body['error']);
+
+        $this->assertSame(501, $response->getStatusCode());
+        $this->assertSame('Not Implemented', $error['message']);
+        $this->assertSame('', $response->getHeaderLine('Allow'));
     }
 
     public function testRouteParametersArePassedToController(): void

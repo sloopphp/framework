@@ -240,6 +240,12 @@ final class Application implements RequestHandlerInterface
     /**
      * Resolve the route and invoke it through the route middleware chain.
      *
+     * A method the framework does not implement is answered with 501 whatever
+     * the path (RFC 9110 §9.1). When no route matches but some route matches
+     * the path with another method, the answer is 405 with an Allow header
+     * listing those methods (RFC 9110 §15.5.6); when none matches the path,
+     * it is 404.
+     *
      * @param  ServerRequestInterface    $request PSR-7 server request
      * @return ResponseInterface
      * @throws \RuntimeException         When validating a ValidatedRequest fails the way Validator::validate() describes
@@ -255,9 +261,20 @@ final class Application implements RequestHandlerInterface
         $path   = $request->getUri()->getPath();
         $method = $request->getMethod();
 
+        if (!\in_array($method, Router::METHOD_ORDER, true)) {
+            return $this->resolveFormatter()->error('Not Implemented', HttpStatus::NotImplemented);
+        }
+
         $result = $this->router->resolve($method, $path);
         if ($result === null) {
-            return $this->resolveFormatter()->error('Not Found', HttpStatus::NotFound);
+            $allowed = $this->router->allowedMethods($path);
+            if ($allowed === []) {
+                return $this->resolveFormatter()->error('Not Found', HttpStatus::NotFound);
+            }
+
+            return $this->resolveFormatter()
+                ->error('Method Not Allowed', HttpStatus::MethodNotAllowed)
+                ->withHeader('Allow', implode(', ', $allowed));
         }
 
         [$route, $params] = $result;
