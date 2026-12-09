@@ -70,6 +70,34 @@ final class QueryThrowsAgreementTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{class-string}>
+     */
+    public static function builders(): iterable
+    {
+        foreach (self::BUILDERS as $builder) {
+            yield new ReflectionClass($builder)->getShortName() => [$builder];
+        }
+    }
+
+    /**
+     * @param class-string $builder
+     */
+    #[DataProvider('builders')]
+    public function testABuilderExecuteRefusesWhereverItsCompileRefuses(string $builder): void
+    {
+        $compile = self::throwsOf($builder, 'compile')['LogicException'] ?? '';
+        $execute = self::throwsOf($builder, 'execute')['LogicException'] ?? '';
+
+        // execute() may add conditions after those of compile(); the "or" that
+        // closed compile()'s list then moves to the last of them.
+        $reopened = preg_replace('/, or (?!.*, or )/', ', ', $compile);
+        $this->assertTrue(
+            str_starts_with($execute, $compile) || ($reopened !== null && str_starts_with($execute, $reopened . ', ')),
+            $builder . '::execute does not start with the conditions of ' . $builder . '::compile',
+        );
+    }
+
+    /**
      * @return iterable<string, array{string, string}>
      */
     public static function queryMethods(): iterable
@@ -119,6 +147,34 @@ final class QueryThrowsAgreementTest extends TestCase
             foreach (array_keys(self::throwsOf($builder, $method)) as $type) {
                 $this->assertArrayHasKey($type, $query, 'Query::' . $method . ' lacks @throws ' . $type . ' of ' . $builder);
             }
+        }
+    }
+
+    // Outside execute(), whose types differ by kind of statement (only a Select
+    // reads values back), every builder throws what Query declares: toRawSql()
+    // adds the connection and the quoting to compile() for all four alike.
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function queryMethodNamesButExecute(): iterable
+    {
+        foreach (self::queryMethodNames() as $name => [$method]) {
+            if ($method !== 'execute') {
+                yield $name => [$method];
+            }
+        }
+    }
+
+    #[DataProvider('queryMethodNamesButExecute')]
+    public function testEveryBuilderDeclaresTheTypesQueryDeclares(string $method): void
+    {
+        $expected = array_keys(self::throwsOf(Query::class, $method));
+        sort($expected);
+
+        foreach (self::BUILDERS as $builder) {
+            $actual = array_keys(self::throwsOf($builder, $method));
+            sort($actual);
+            $this->assertSame($expected, $actual, $builder . '::' . $method . ' @throws types');
         }
     }
 }
