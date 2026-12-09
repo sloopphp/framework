@@ -378,10 +378,12 @@ final class ConnectionManagerTest extends IntegrationTestCase
         $variable = $first->dialect() === Dialect::MySQL ? 'max_execution_time' : 'max_statement_time';
         $probe    = 'SELECT CONNECTION_ID() AS id, @@SESSION.' . $variable . ' AS session_value, @@GLOBAL.' . $variable . ' AS global_value';
 
-        $left = $first->query($probe)->asArray()[0];
-        $this->assertNotEquals($left['global_value'], $left['session_value'], 'the first pool did not leave its timeout');
-
+        // The first query leaves the timeout on the persistent session, so
+        // everything from there on runs inside the try that takes it off.
         try {
+            $left = $first->query($probe)->asArray()[0];
+            $this->assertNotEquals($left['global_value'], $left['session_value'], 'the first pool did not leave its timeout');
+
             $after = $this->manager($untimed)->connection()->query($probe)->asArray()[0];
 
             $this->assertSame($left['id'], $after['id'], 'the second pool did not reuse the session');

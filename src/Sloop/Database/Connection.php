@@ -134,7 +134,8 @@ final class Connection
      *
      * Toggled true after a successful SET SESSION (max_execution_time on MySQL,
      * max_statement_time on MariaDB) so subsequent queries skip the redundant
-     * statement. Reset to false when setQueryTimeoutMs() is called again.
+     * statement. Reset to false when setQueryTimeoutMs() or
+     * resetQueryTimeoutOnFirstQuery() is called.
      *
      * @var bool
      */
@@ -145,7 +146,8 @@ final class Connection
      *
      * A persistent connection keeps the session of an earlier request, and
      * with it any timeout a pool that sets one left there. A pool that sets
-     * none would otherwise run under that leftover.
+     * none would otherwise run under that leftover. Set by
+     * resetQueryTimeoutOnFirstQuery() and cleared by setQueryTimeoutMs().
      *
      * @var bool
      */
@@ -470,16 +472,18 @@ final class Connection
      */
     public function setQueryTimeoutMs(?int $ms): void
     {
-        $this->queryTimeoutMs      = $ms;
-        $this->queryTimeoutApplied = false;
+        $this->queryTimeoutMs           = $ms;
+        $this->queryTimeoutApplied      = false;
+        $this->queryTimeoutResetPending = false;
     }
 
     /**
      * Set the session's query timeout back to the server's default before the first query.
      *
-     * Applies only while no timeout is set through setQueryTimeoutMs(); a
-     * timeout that is set is issued instead. The reset is issued once, on the
-     * first query() or statement() call, like a configured timeout.
+     * The reset is issued once, on the first query() or statement() call, like
+     * a configured timeout. A later setQueryTimeoutMs() call cancels it, so a
+     * timeout set there is issued instead, and null keeps its meaning of
+     * issuing nothing.
      *
      * @internal Called by ConnectionManager when it opens a persistent connection for a pool that sets no timeout.
      *

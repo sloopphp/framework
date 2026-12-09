@@ -1537,6 +1537,25 @@ final class ConnectionTest extends TestCase
         $connection->query('SELECT 1');
     }
 
+    public function testSettingTheTimeoutToNullAfterAResetStillIssuesNothing(): void
+    {
+        $pdo = $this->createMock(PDO::class);
+        $this->scriptVersionQuery($pdo, '8.0.37');
+        $pdo->expects($this->once())
+            ->method('exec')
+            ->with('SET SESSION max_execution_time = 5000')
+            ->willReturn(0);
+        $pdo->method('prepare')->willReturn($this->scriptedSelectStatement());
+
+        $connection = new Connection($pdo, 'test');
+        $connection->resetQueryTimeoutOnFirstQuery();
+        $connection->setQueryTimeoutMs(5000);
+        $connection->query('SELECT 1');
+        $connection->setQueryTimeoutMs(null);
+
+        $connection->query('SELECT 2');
+    }
+
     public function testStatementAlsoTriggersQueryTimeoutApply(): void
     {
         // statement() shares the lazy apply hook with query() so DML/DDL
