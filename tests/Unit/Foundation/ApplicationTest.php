@@ -302,6 +302,64 @@ final class ApplicationTest extends TestCase
         $this->assertSame('ok', $data['status']);
     }
 
+    public function testHeadOnAGetRouteAnswersLikeGetWithoutABody(): void
+    {
+        $this->writeRoutes('<?php
+            $router->get("/health", \Sloop\Tests\Unit\Foundation\Stub\HealthController::class, "check");
+            $router->get("/users/{id}", \Sloop\Tests\Unit\Foundation\Stub\UserController::class, "find");
+        ');
+
+        $app = new Application($this->tmpDir);
+
+        foreach (['/health', '/users/42'] as $path) {
+            $get  = $app->run($this->createRequest('GET', $path));
+            $head = $app->run($this->createRequest('HEAD', $path));
+
+            $this->assertSame(200, $head->getStatusCode(), $path);
+            $this->assertSame($get->getHeaders(), $head->getHeaders(), $path);
+            $this->assertNotSame('', (string) $get->getBody(), $path);
+            $this->assertSame('', (string) $head->getBody(), $path);
+        }
+    }
+
+    public function testHeadOnAnUnknownRouteAnswers404WithoutABody(): void
+    {
+        $response = new Application($this->tmpDir)->run($this->createRequest('HEAD', '/nonexistent'));
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame('', (string) $response->getBody());
+    }
+
+    public function testHeadWhoseActionThrowsAnswers500WithoutABody(): void
+    {
+        $this->writeRoutes('<?php
+            $router->get("/boom", \Sloop\Tests\Unit\Foundation\Stub\ThrowingController::class, "generic");
+        ');
+
+        $app = new Application($this->tmpDir);
+        $this->captureLog($app);
+
+        $response = $app->run($this->createRequest('HEAD', '/boom'));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame('', (string) $response->getBody());
+    }
+
+    public function testHeadWhoseRequestCannotBeReadAnswers400WithoutABody(): void
+    {
+        $backup = $_SERVER;
+        try {
+            $_SERVER = ['REQUEST_METHOD' => 'HEAD', 'REQUEST_URI' => 'http://:80/'];
+
+            $response = new Application($this->tmpDir)->run();
+        } finally {
+            $_SERVER = $backup;
+        }
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame('', (string) $response->getBody());
+    }
+
     public function testRouteParametersArePassedToController(): void
     {
         $this->writeRoutes('<?php

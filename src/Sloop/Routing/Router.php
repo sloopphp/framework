@@ -189,7 +189,9 @@ final class Router
      * Resolve a request to a matching route.
      *
      * Static routes are matched before parameterized routes
-     * for predictable resolution order.
+     * for predictable resolution order. HEAD is matched against the GET
+     * routes, as no route can be registered for HEAD itself (RFC 9110 §9.1:
+     * a general-purpose server supports both).
      *
      * @param  string                                   $method HTTP method
      * @param  string                                   $path   URI path
@@ -197,6 +199,9 @@ final class Router
      */
     public function resolve(string $method, string $path): ?array
     {
+        if ($method === 'HEAD') {
+            $method = 'GET';
+        }
         $parameterizedMatch = null;
 
         foreach ($this->routes as $route) {

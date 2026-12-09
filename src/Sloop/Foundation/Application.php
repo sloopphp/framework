@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sloop\Foundation;
 
 use Nyholm\Psr7\ServerRequest;
+use Nyholm\Psr7\Stream;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -286,12 +287,34 @@ final class Application implements RequestHandlerInterface
      * from the globals that cannot be parsed is answered with a 400 before the
      * middleware stack, also with the security headers, and is not logged.
      *
+     * A HEAD request is answered like GET, with the same status and headers
+     * and an empty body, whatever the response is (RFC 9110 §9.3.2: the
+     * server must not send content). The body is emptied here, where every
+     * response passes, so that it stays empty however the caller sends it.
+     *
      * @param  ServerRequestInterface|null $serverRequest PSR-7 server request (null = create from globals)
      * @return ResponseInterface
      * @throws \LogicException             When the entry registered as the response formatter is not one while building an error response
      * @throws ContainerException          When the response formatter cannot be resolved while building an error response: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
     public function run(?ServerRequestInterface $serverRequest = null): ResponseInterface
+    {
+        // The request built from the globals reads the method from the same place.
+        $method   = $serverRequest?->getMethod() ?? Arr::getString($_SERVER, 'REQUEST_METHOD', 'GET');
+        $response = $this->respond($serverRequest);
+
+        return $method === 'HEAD' ? $response->withBody(Stream::create('')) : $response;
+    }
+
+    /**
+     * Answer a request through the middleware and routing, with the error boundaries run() describes.
+     *
+     * @param  ServerRequestInterface|null $serverRequest PSR-7 server request (null = create from globals)
+     * @return ResponseInterface
+     * @throws \LogicException             When the entry registered as the response formatter is not one while building an error response
+     * @throws ContainerException          When the response formatter cannot be resolved while building an error response: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
+     */
+    private function respond(?ServerRequestInterface $serverRequest): ResponseInterface
     {
         try {
             if ($serverRequest === null) {
