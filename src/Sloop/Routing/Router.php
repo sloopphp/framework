@@ -39,9 +39,13 @@ final class Router
     /**
      * Methods the framework implements, in the order the Allow header lists them.
      *
-     * A request with any other method is answered with 501 (RFC 9110 §9.1).
-     * OPTIONS is implemented: no route answers it, so it gets the 405 with
-     * Allow, unless the CORS middleware answers a preflight first.
+     * When routing is reached, a request with any other method is answered
+     * with 501 (RFC 9110 §9.1); the global middleware runs first and may
+     * answer before that. OPTIONS is implemented but no route answers it, so
+     * it gets the 405 with Allow on a path some route matches, and the 404 on
+     * a path none matches.
+     *
+     * @internal Read by Application when it routes a request.
      *
      * @var list<string>
      */
@@ -238,6 +242,8 @@ final class Router
      * listed with GET as resolve() answers it. The methods come in a fixed
      * order, not the order of registration, so the header is the same however
      * the routes were declared.
+     *
+     * @internal Used by Application when no route answers the request.
      *
      * @param  string       $path URI path
      * @return list<string> Methods in the order of self::METHOD_ORDER; empty when no route matches the path

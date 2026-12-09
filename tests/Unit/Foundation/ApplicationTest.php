@@ -385,6 +385,22 @@ final class ApplicationTest extends TestCase
         }
     }
 
+    public function testAMethodOnAPathNoRouteMatchesAnswers404WithoutAllow(): void
+    {
+        $this->writeRoutes('<?php
+            $router->get("/health", \Sloop\Tests\Unit\Foundation\Stub\HealthController::class, "check");
+        ');
+
+        $app = new Application($this->tmpDir);
+
+        foreach (['OPTIONS', 'POST'] as $method) {
+            $response = $app->run($this->createRequest($method, '/nonexistent'));
+
+            $this->assertSame(404, $response->getStatusCode(), $method);
+            $this->assertSame('', $response->getHeaderLine('Allow'), $method);
+        }
+    }
+
     public function testHeadOnAPathWithoutAGetRouteAnswers405WithoutABody(): void
     {
         $this->writeRoutes('<?php

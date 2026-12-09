@@ -112,6 +112,8 @@ final class Route
     /**
      * Try to match this route against a request path, whatever the method.
      *
+     * @internal Used by Router to list the methods a path allows.
+     *
      * @param  string                     $path Request URI path
      * @return array<string, string>|null Route parameters, or null if the path does not match
      */
