@@ -141,6 +141,17 @@ final class Connection
     private bool $queryTimeoutApplied = false;
 
     /**
+     * Whether a session with no timeout configured is set back to the server's default on the first query.
+     *
+     * A persistent connection keeps the session of an earlier request, and
+     * with it any timeout a pool that sets one left there. A pool that sets
+     * none would otherwise run under that leftover.
+     *
+     * @var bool
+     */
+    private bool $queryTimeoutResetPending = false;
+
+    /**
      * Construct with an already-configured PDO.
      *
      * @param PDO    $pdo            PDO instance with sloop's default attributes applied
@@ -461,6 +472,23 @@ final class Connection
     {
         $this->queryTimeoutMs      = $ms;
         $this->queryTimeoutApplied = false;
+    }
+
+    /**
+     * Set the session's query timeout back to the server's default before the first query.
+     *
+     * Applies only while no timeout is set through setQueryTimeoutMs(); a
+     * timeout that is set is issued instead. The reset is issued once, on the
+     * first query() or statement() call, like a configured timeout.
+     *
+     * @internal Called by ConnectionManager when it opens a persistent connection for a pool that sets no timeout.
+     *
+     * @return void
+     */
+    public function resetQueryTimeoutOnFirstQuery(): void
+    {
+        $this->queryTimeoutResetPending = true;
+        $this->queryTimeoutApplied      = false;
     }
 
     /**
@@ -1367,6 +1395,10 @@ final class Connection
      * SET SESSION can be assembled. The result is cached in
      * $queryTimeoutApplied so subsequent queries do not re-issue it.
      *
+     * With no timeout set and resetQueryTimeoutOnFirstQuery() called, the
+     * same variable is set to DEFAULT instead, which takes the server's global
+     * value.
+     *
      * Failures here are logged at `error` level when a logger is present
      * and then re-thrown so the caller learns the timeout was not applied.
      *
@@ -1375,14 +1407,15 @@ final class Connection
      */
     private function applyQueryTimeoutIfPending(): void
     {
-        if ($this->queryTimeoutMs === null || $this->queryTimeoutApplied) {
+        if ($this->queryTimeoutApplied || ($this->queryTimeoutMs === null && !$this->queryTimeoutResetPending)) {
             return;
         }
 
         try {
+            $ms  = $this->queryTimeoutMs;
             $sql = match ($this->dialect()) {
-                Dialect::MySQL   => 'SET SESSION max_execution_time = ' . $this->queryTimeoutMs,
-                Dialect::MariaDB => 'SET SESSION max_statement_time = ' . \sprintf('%.3F', $this->queryTimeoutMs / 1000),
+                Dialect::MySQL   => 'SET SESSION max_execution_time = ' . ($ms ?? 'DEFAULT'),
+                Dialect::MariaDB => 'SET SESSION max_statement_time = ' . ($ms === null ? 'DEFAULT' : \sprintf('%.3F', $ms / 1000)),
             };
             $this->execSimple($sql);
             $this->queryTimeoutApplied = true;
