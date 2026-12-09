@@ -78,6 +78,28 @@ final class RouterTest extends TestCase
         $this->assertSame(['postId' => '10', 'commentId' => '25'], $result[1]);
     }
 
+    public function testHeadMatchesAGetRouteWithAndWithoutParameters(): void
+    {
+        $this->router->get('/users', 'UserController', 'index');
+        $this->router->get('/users/{id}', 'UserController', 'find');
+
+        $static = $this->router->resolve('HEAD', '/users');
+        $param  = $this->router->resolve('HEAD', '/users/42');
+
+        $this->assertNotNull($static);
+        $this->assertSame('index', $static[0]->action);
+        $this->assertNotNull($param);
+        $this->assertSame('find', $param[0]->action);
+        $this->assertSame(['id' => '42'], $param[1]);
+    }
+
+    public function testHeadMatchesNoRouteOfAnotherMethod(): void
+    {
+        $this->router->post('/users', 'UserController', 'create');
+
+        $this->assertNull($this->router->resolve('HEAD', '/users'));
+    }
+
     public function testNoMatchReturnsNull(): void
     {
         $this->router->get('/users', 'UserController', 'index');
