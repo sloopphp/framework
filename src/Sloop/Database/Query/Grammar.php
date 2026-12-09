@@ -1400,36 +1400,34 @@ class Grammar
      * which is what the caller who wrote the group would have got had the
      * condition inside been added.
      *
+     * A close that meets the open it pairs with as the last part kept drops
+     * both, so a group left empty only by the groups inside it goes in the
+     * same pass, and the time grows with the number of parts, not with the
+     * depth of the nesting times the number of parts.
+     *
      * @param  list<WherePart> $conditions Parts of the clause in the order they were added
      * @return list<WherePart> The same parts, without any empty pair of parentheses
      */
     private static function withoutEmptyGroups(array $conditions): array
     {
-        do {
-            $kept    = [];
-            $dropped = false;
+        $kept = [];
 
-            for ($index = 0, $total = \count($conditions); $index < $total; $index++) {
-                $part = $conditions[$index];
-                $next = $conditions[$index + 1] ?? null;
+        foreach ($conditions as $part) {
+            $last = $kept === [] ? null : $kept[\count($kept) - 1];
 
-                if (
-                    $part instanceof GroupBoundary && $part->edge === GroupEdge::Open
-                    && $next instanceof GroupBoundary && $next->edge === GroupEdge::Close
-                ) {
-                    $index++;
-                    $dropped = true;
+            if (
+                $part instanceof GroupBoundary && $part->edge === GroupEdge::Close
+                && $last instanceof GroupBoundary && $last->edge === GroupEdge::Open
+            ) {
+                array_pop($kept);
 
-                    continue;
-                }
-
-                $kept[] = $part;
+                continue;
             }
 
-            $conditions = $kept;
-        } while ($dropped);
+            $kept[] = $part;
+        }
 
-        return $conditions;
+        return $kept;
     }
 
     /**

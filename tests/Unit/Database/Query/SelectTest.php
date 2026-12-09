@@ -1592,6 +1592,25 @@ final class SelectTest extends TestCase
         $this->assertSame('SELECT * FROM `users` WHERE `status` = ?', $select->toSql());
     }
 
+    public function testEmptyGroupsInsideAndBesideAKeptGroupAreDropped(): void
+    {
+        $select = $this->connection->select()
+            ->from('users')
+            ->where('id', 1)
+            ->orWhereOpen()
+                ->whereOpen()
+                ->whereClose()
+                ->where('status', 'x')
+                ->whereOpen()
+                ->whereClose()
+            ->whereClose()
+            ->orWhereOpen()
+            ->whereClose();
+
+        $this->assertSame('SELECT * FROM `users` WHERE `id` = ? OR (`status` = ?)', $select->toSql());
+        $this->assertSame([1, 'x'], $select->toBindings());
+    }
+
     public function testWhenAppliesTheCallbackWhileTheConditionHolds(): void
     {
         $select = $this->connection->select()
