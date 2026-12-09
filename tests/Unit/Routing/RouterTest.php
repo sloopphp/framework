@@ -100,6 +100,18 @@ final class RouterTest extends TestCase
         $this->assertNull($this->router->resolve('HEAD', '/users'));
     }
 
+    public function testAllowedMethodsListsTheMethodsOfEveryRouteMatchingThePathInAFixedOrder(): void
+    {
+        $this->router->delete('/users/{id}', 'UserController', 'delete');
+        $this->router->post('/users/me', 'UserController', 'update');
+        $this->router->get('/users/{id}', 'UserController', 'find');
+        $this->router->get('/posts', 'PostController', 'index');
+
+        $this->assertSame(['GET', 'HEAD', 'POST', 'DELETE'], $this->router->allowedMethods('/users/me'));
+        $this->assertSame(['GET', 'HEAD', 'DELETE'], $this->router->allowedMethods('/users/1'));
+        $this->assertSame([], $this->router->allowedMethods('/nothing'));
+    }
+
     public function testNoMatchReturnsNull(): void
     {
         $this->router->get('/users', 'UserController', 'index');

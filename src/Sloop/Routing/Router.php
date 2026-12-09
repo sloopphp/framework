@@ -37,6 +37,21 @@ final class Router
     private string $groupPrefix = '';
 
     /**
+     * Methods the framework implements, in the order the Allow header lists them.
+     *
+     * When routing is reached, a request with any other method is answered
+     * with 501 (RFC 9110 §9.1); the global middleware runs first and may
+     * answer before that. OPTIONS is implemented but no route answers it, so
+     * it gets the 405 with Allow on a path some route matches, and the 404 on
+     * a path none matches.
+     *
+     * @internal Read by Application when it routes a request.
+     *
+     * @var list<string>
+     */
+    public const array METHOD_ORDER = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
+
+    /**
      * Default resource method to HTTP method/pattern mapping.
      *
      * @var array<string, array{string, string}>
@@ -218,6 +233,34 @@ final class Router
         }
 
         return $parameterizedMatch;
+    }
+
+    /**
+     * The methods some route answers on a path, for the Allow header of a 405.
+     *
+     * Every route whose path matches counts, whatever its method, and HEAD is
+     * listed with GET as resolve() answers it. The methods come in a fixed
+     * order, not the order of registration, so the header is the same however
+     * the routes were declared.
+     *
+     * @internal Used by Application when no route answers the request.
+     *
+     * @param  string       $path URI path
+     * @return list<string> Methods in the order of self::METHOD_ORDER; empty when no route matches the path
+     */
+    public function allowedMethods(string $path): array
+    {
+        $found = [];
+        foreach ($this->routes as $route) {
+            if ($route->matchPath($path) !== null) {
+                $found[$route->method] = true;
+            }
+        }
+        if (isset($found['GET'])) {
+            $found['HEAD'] = true;
+        }
+
+        return array_values(array_filter(self::METHOD_ORDER, static fn (string $method): bool => isset($found[$method])));
     }
 
     /**
