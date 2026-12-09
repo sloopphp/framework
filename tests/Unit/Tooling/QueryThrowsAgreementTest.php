@@ -95,6 +95,16 @@ final class QueryThrowsAgreementTest extends TestCase
             str_starts_with($execute, $compile) || ($reopened !== null && str_starts_with($execute, $reopened . ', ')),
             $builder . '::execute does not start with the conditions of ' . $builder . '::compile',
         );
+
+        // The other types compile() throws reach execute() unchanged.
+        $executeThrows = self::throwsOf($builder, 'execute');
+        foreach (self::throwsOf($builder, 'compile') as $type => $text) {
+            if ($type === 'LogicException') {
+                continue;
+            }
+            $this->assertArrayHasKey($type, $executeThrows, $builder . '::execute lacks @throws ' . $type);
+            $this->assertSame($text, $executeThrows[$type], $builder . '::execute @throws ' . $type);
+        }
     }
 
     /**
