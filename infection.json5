@@ -55,8 +55,12 @@
             // Router::allowedMethods builds the same kind of set: $found is read
             // only through isset(), so its values do not matter. The method
             // holds no other true literal.
+            // Builder::requireJoinNamesDistinct builds the same kind of set:
+            // $seen is read only through isset(), and the method holds no other
+            // true literal.
             "ignore": [
                 "Sloop\\Container\\Container::autowire",
+                "Sloop\\Database\\Query\\Builder::requireJoinNamesDistinct",
                 "Sloop\\Routing\\Router::allowedMethods",
                 "Sloop\\Validation\\StringRule::clusterSet",
                 "Sloop\\Validation\\StringRule::countListedKinds",
@@ -558,13 +562,13 @@
                 // own", which is what a second caller would need.
                 // Pinned to the line: the GroupBoundary list above it is killed
                 // by the same mutator.
-                "Sloop\\Database\\Query\\Select::compileReading::1219",
+                "Sloop\\Database\\Query\\Select::compileReading::1232",
                 // Select::compileOverUnion extends the same list for the same
                 // caller, reading a combined statement: chunkById() refuses a
                 // sort before it gets here, so the list is empty there too.
                 // Pinned to the line: the condition list beside it is killed
                 // by the same mutator.
-                "Sloop\\Database\\Query\\Select::compileOverUnion::1335"
+                "Sloop\\Database\\Query\\Select::compileOverUnion::1348"
             ]
         }
     },

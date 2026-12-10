@@ -50,16 +50,18 @@ abstract class Builder extends Query
     /**
      * Start a join and make it the one that ON conditions are added to.
      *
-     * @param  JoinType       $type  Which rows to keep when the conditions find no match
-     * @param  string         $table Table to join, optionally schema qualified
-     * @return static         This builder
-     * @throws LogicException When the join before this one left a group of ON conditions open
+     * @param  JoinType                 $type  Which rows to keep when the conditions find no match
+     * @param  string                   $table Table to join, optionally schema qualified
+     * @param  string|null              $alias Name to refer to the joined rows by, or null to refer to them by the table name
+     * @return static                   This builder
+     * @throws LogicException           When the join before this one left a group of ON conditions open
+     * @throws InvalidArgumentException When the alias is not a single name
      */
-    protected function addJoin(JoinType $type, string $table): static
+    protected function addJoin(JoinType $type, string $table, ?string $alias = null): static
     {
         $this->requireOnGroupsClosed();
 
-        $this->joins[] = new Join($type, $table);
+        $this->joins[] = new Join($type, $table, [], $alias);
 
         return $this;
     }
@@ -151,6 +153,40 @@ abstract class Builder extends Query
                     . ' with every other. Add one with on(), or write the cross join as a raw statement.',
                 );
             }
+        }
+    }
+
+    /**
+     * Refuse a join that introduces a name the statement already uses.
+     *
+     * Each table in a statement is referred to by one name — its alias, or the
+     * table name where it has none — and both servers refuse a statement in
+     * which two of them share one (error 1066). Joining a table twice therefore
+     * needs an alias on at least one of the two.
+     *
+     * Only names spelled identically are refused. Whether two names differing
+     * only in case collide is a setting of the server (lower_case_table_names),
+     * so that much is left for the server to decide.
+     *
+     * @param  string         $sourceName Name the statement's own table goes by: its alias, or the table name as written
+     * @return void
+     * @throws LogicException When a join reuses the name of the statement's table or of an earlier join
+     */
+    protected function requireJoinNamesDistinct(string $sourceName): void
+    {
+        $seen = [$sourceName => true];
+
+        foreach ($this->joins as $join) {
+            $name = $join->name();
+            if (isset($seen[$name])) {
+                throw new LogicException(
+                    'The join on `' . $join->table . '` goes by the name `' . $name . '`, which the statement'
+                    . ' already uses, and both servers refuse two tables under one name. Give one of them'
+                    . ' an alias.',
+                );
+            }
+
+            $seen[$name] = true;
         }
     }
 

@@ -15,8 +15,7 @@ final class SelectJoinTest extends TransactionalIntegrationTestCase
     protected static function setUpSharedFixtures(): void
     {
         // The shared schema holds users and posts but nothing hanging off a
-        // post, and a second join needs a third table: the same table cannot
-        // be joined twice without an alias, which this builder does not write.
+        // post, and a chain of joins through three tables needs a third one.
         $connection = static::openConnection();
         $connection->statement('DROP TABLE IF EXISTS ' . self::COMMENTS_TABLE);
         $connection->statement(
@@ -197,5 +196,35 @@ final class SelectJoinTest extends TransactionalIntegrationTestCase
 
         $this->assertSame('alice', self::column($rows, 'name'));
         $this->assertSame('alice out', self::column($rows, 'title'));
+    }
+
+    public function testTheSameTableJoinedTwiceUnderTwoAliasesPairsItsOwnRows(): void
+    {
+        $rows = $this->connection->select('users.name', ['a.title', 'earlier'], ['b.title', 'later'])
+            ->from('users')
+            ->join('posts', 'a')
+            ->on('a.user_id', '=', 'users.id')
+            ->join('posts', 'b')
+            ->on('b.user_id', '=', 'users.id')
+            ->andOn('b.id', '>', 'a.id')
+            ->get();
+
+        $this->assertSame('alice', self::column($rows, 'name'));
+        $this->assertSame('alice out', self::column($rows, 'earlier'));
+        $this->assertSame('alice draft', self::column($rows, 'later'));
+    }
+
+    public function testTheTableReadFromJoinsItselfUnderAnAlias(): void
+    {
+        $rows = $this->connection->select('users.name', ['higher.name', 'above'])
+            ->from('users')
+            ->join('users', 'higher')
+            ->on('higher.score', '>', 'users.score')
+            ->orderBy('users.id', 'ASC')
+            ->orderBy('higher.id', 'ASC')
+            ->get();
+
+        $this->assertSame('alice,alice,bob', self::column($rows, 'name'));
+        $this->assertSame('bob,carol,carol', self::column($rows, 'above'));
     }
 }

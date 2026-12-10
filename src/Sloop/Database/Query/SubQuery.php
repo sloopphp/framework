@@ -36,7 +36,7 @@ final readonly class SubQuery
      * Write the held statement as SQL together with the values it needs.
      *
      * @return CompiledSql              The statement and its bindings, the bindings in placeholder order
-     * @throws LogicException           When the statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, a statement nested in it is refused for one of these, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When the statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name already in use, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, a statement nested in it is refused for one of these, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      */
     public function compile(): CompiledSql

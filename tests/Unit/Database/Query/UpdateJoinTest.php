@@ -270,4 +270,49 @@ final class UpdateJoinTest extends TestCase
             $update->toSql(),
         );
     }
+
+    public function testEachJoinTakesAnAliasThatCarriesTheTablePrefix(): void
+    {
+        $this->connection->setGrammar(new Grammar('wp_'));
+
+        $update = $this->update()
+            ->join('posts', 'a')->on('a.user_id', '=', 'users.id')
+            ->leftJoin('posts', 'b')->on('b.user_id', '=', 'users.id')
+            ->rightJoin('posts', 'c')->on('c.user_id', '=', 'users.id')
+            ->set(['users.status' => Expression::column('b.title')]);
+
+        $this->assertSame(
+            'UPDATE `wp_users` JOIN `wp_posts` AS `wp_a` ON `wp_a`.`user_id` = `wp_users`.`id`'
+                . ' LEFT JOIN `wp_posts` AS `wp_b` ON `wp_b`.`user_id` = `wp_users`.`id`'
+                . ' RIGHT JOIN `wp_posts` AS `wp_c` ON `wp_c`.`user_id` = `wp_users`.`id`'
+                . ' SET `wp_users`.`status` = `wp_b`.`title`',
+            $update->toSql(),
+        );
+    }
+
+    public function testAJoinUnderTheNameOfTheUpdatedTableIsRefused(): void
+    {
+        $update = $this->update()
+            ->join('posts', 'users')
+            ->on('users.id', '=', 'users.id')
+            ->set(['users.status' => 'vip']);
+
+        $exception = $this->assertThrows(LogicException::class, static fn () => $update->toSql());
+
+        $this->assertSame(
+            'The join on `posts` goes by the name `users`, which the statement already uses,'
+            . ' and both servers refuse two tables under one name. Give one of them an alias.',
+            $exception->getMessage(),
+        );
+    }
+
+    public function testTwoJoinsUnderOneNameAreRefused(): void
+    {
+        $update = $this->update()
+            ->join('posts')->on('posts.user_id', '=', 'users.id')
+            ->join('posts')->on('posts.id', '=', 'users.id')
+            ->set(['users.status' => 'vip']);
+
+        $this->assertThrows(LogicException::class, static fn () => $update->toSql());
+    }
 }
