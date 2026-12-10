@@ -157,37 +157,81 @@ abstract class Builder extends Query
     }
 
     /**
-     * Refuse a join that introduces a name the statement already uses.
+     * Refuse a join that introduces a name a table of the statement already goes by.
      *
-     * Each table in a statement is referred to by one name — its alias, or the
-     * table name where it has none — and both servers refuse a statement in
-     * which two of them share one (error 1066). Joining a table twice therefore
-     * needs an alias on at least one of the two.
+     * Each table in a statement is referred to by a name — its alias, or the
+     * last segment of the table name where it has none — and both servers
+     * refuse a statement in which two tables of the same schema share one
+     * (error 1066). Joining a table twice therefore needs an alias on at least
+     * one of the two.
      *
-     * Only names spelled identically are refused. Whether two names differing
-     * only in case collide is a setting of the server (lower_case_table_names),
-     * so that much is left for the server to decide.
+     * Only what is certain from the statement alone is refused: the schema has
+     * to be written the same way on both, or left off both, and the names have
+     * to be spelled identically. A schema written on one side only may or may
+     * not be the default one, and whether names differing in case collide is a
+     * setting of the server (lower_case_table_names), so those are left for the
+     * server to decide. So are a statement read as a table and a common table
+     * expression, which the servers do not hold to the same rule.
      *
-     * @param  string         $sourceName Name the statement's own table goes by: its alias, or the table name as written
+     * @param  string|null              $sourceTable      Table the statement reads from or writes to, or null when it is not a named table
+     * @param  string|null              $sourceAlias      Alias of that table, or null for none
+     * @param  list<string>             $commonTableNames Names the statement defines in its WITH clause
      * @return void
-     * @throws LogicException When a join reuses the name of the statement's table or of an earlier join
+     * @throws LogicException           When a join goes by the name of the statement's table or of an earlier join, in the same schema
+     * @throws InvalidArgumentException When a table name has an empty segment
      */
-    protected function requireJoinNamesDistinct(string $sourceName): void
+    protected function requireJoinNamesDistinct(?string $sourceTable, ?string $sourceAlias, array $commonTableNames): void
     {
-        $seen = [$sourceName => true];
+        $seen = [];
+        if ($sourceTable !== null && !self::namesCommonTable($sourceTable, $commonTableNames)) {
+            $seen[serialize(self::reference($sourceTable, $sourceAlias))] = true;
+        }
 
         foreach ($this->joins as $join) {
-            $name = $join->name();
-            if (isset($seen[$name])) {
+            if (self::namesCommonTable($join->table, $commonTableNames)) {
+                continue;
+            }
+
+            [$schema, $name] = self::reference($join->table, $join->alias);
+            $key             = serialize([$schema, $name]);
+            if (isset($seen[$key])) {
                 throw new LogicException(
-                    'The join on `' . $join->table . '` goes by the name `' . $name . '`, which the statement'
-                    . ' already uses, and both servers refuse two tables under one name. Give one of them'
-                    . ' an alias.',
+                    'The join on `' . $join->table . '` goes by the name `' . $name . '`, which a table of the'
+                    . ' same schema in the statement already goes by, and both servers refuse two tables under'
+                    . ' one name. Join it under an alias the statement does not use yet.',
                 );
             }
 
-            $seen[$name] = true;
+            $seen[$key] = true;
         }
+    }
+
+    /**
+     * Whether a table name refers to a common table expression of the statement.
+     *
+     * @param  string       $table            Table name as written
+     * @param  list<string> $commonTableNames Names the statement defines in its WITH clause
+     * @return bool         Whether the name is unqualified and one of the WITH clause's names
+     */
+    private static function namesCommonTable(string $table, array $commonTableNames): bool
+    {
+        return \in_array($table, $commonTableNames, true);
+    }
+
+    /**
+     * The schema written before a table name, and the name the table is referred to by.
+     *
+     * @param  string                            $table Table name as written, optionally schema qualified
+     * @param  string|null                       $alias Alias of the table, or null for none
+     * @return array{0: list<string>, 1: string} Segments written before the table name, and the alias or else the table name
+     * @throws InvalidArgumentException          When the table name has an empty segment
+     */
+    private static function reference(string $table, ?string $alias): array
+    {
+        $segments = IdentifierQuoter::split($table);
+        $last     = array_pop($segments);
+
+        return [$segments, $alias ?? $last];
     }
 
     /**

@@ -492,8 +492,9 @@ final class SelectJoinTest extends TestCase
         $exception = $this->assertThrows(LogicException::class, static fn () => $select->toSql());
 
         $this->assertSame(
-            'The join on `' . $table . '` goes by the name `' . $name . '`, which the statement already uses,'
-            . ' and both servers refuse two tables under one name. Give one of them an alias.',
+            'The join on `' . $table . '` goes by the name `' . $name . '`, which a table of the same schema in'
+            . ' the statement already goes by, and both servers refuse two tables under one name. Join it under'
+            . ' an alias the statement does not use yet.',
             $exception->getMessage(),
         );
     }
@@ -528,5 +529,84 @@ final class SelectJoinTest extends TestCase
             ->join('posts', 'P')->on('P.id', '=', 'users.id');
 
         $this->assertStringContainsString('JOIN `posts` AS `P` ON', $select->toSql());
+    }
+
+    public function testAnAliasNamingTheTableReadFromInTheSameWrittenSchemaIsRefused(): void
+    {
+        $select = $this->connection->select('t.id')
+            ->from('archive.t')
+            ->join('archive.u', 't')
+            ->on('t.id', '=', 't.id');
+
+        $exception = $this->assertThrows(LogicException::class, static fn () => $select->toSql());
+
+        $this->assertStringStartsWith('The join on `archive.u` goes by the name `t`,', $exception->getMessage());
+    }
+
+    public function testJoinsAfterACommonTableExpressionAreStillChecked(): void
+    {
+        $select = $this->connection->select('users.id')
+            ->with('c', $this->connection->select('id')->from('users'))
+            ->from('users')
+            ->join('c')->on('c.id', '=', 'users.id')
+            ->join('posts')->on('posts.user_id', '=', 'users.id')
+            ->join('posts')->on('posts.id', '=', 'users.id');
+
+        $this->assertThrows(LogicException::class, static fn () => $select->toSql());
+    }
+
+    public function testOneAliasOnTablesOfTheSameWrittenSchemaIsRefused(): void
+    {
+        $select = $this->connection->select('x.id')
+            ->from('archive.t', 'x')
+            ->join('archive.u', 'x')
+            ->on('x.id', '=', 'x.id');
+
+        $this->assertThrows(LogicException::class, static fn () => $select->toSql());
+    }
+
+    /**
+     * @return array<string, array{0: Closure(Connection): Select}>
+     */
+    public static function namesTheServersDoNotRefuseAlike(): array
+    {
+        return [
+            'one alias on tables of two schemas' => [
+                static fn (Connection $c): Select => $c->select('x.id')->from('archive.t', 'x')
+                    ->join('backup.u', 'x')->on('x.id', '=', 'x.id'),
+            ],
+            'a schema written on one side only' => [
+                static fn (Connection $c): Select => $c->select('x.id')->from('archive.t', 'x')
+                    ->join('u', 'x')->on('x.id', '=', 'x.id'),
+            ],
+            'a statement read as a table and a join under its alias' => [
+                static fn (Connection $c): Select => $c->select('x.id')
+                    ->from($c->select('id')->from('users'), 'x')
+                    ->join('posts', 'x')->on('x.id', '=', 'x.id'),
+            ],
+            'a common table expression and a join under its name' => [
+                static fn (Connection $c): Select => $c->select('x.id')
+                    ->with('x', $c->select('id')->from('users'))
+                    ->from('x')
+                    ->join('posts', 'x')->on('x.id', '=', 'x.id'),
+            ],
+            'a common table expression joined to itself' => [
+                static fn (Connection $c): Select => $c->select('x.id')
+                    ->with('x', $c->select('id')->from('users'))
+                    ->from('x')
+                    ->join('x')->on('x.id', '=', 'x.id'),
+            ],
+        ];
+    }
+
+    /**
+     * @param Closure(Connection): Select $build
+     */
+    #[DataProvider('namesTheServersDoNotRefuseAlike')]
+    public function testANameNotCertainToCollideIsLeftToTheServer(Closure $build): void
+    {
+        $select = $build($this->connection);
+
+        $this->assertStringContainsString(' ON `x`.`id` = `x`.`id`', $select->toSql());
     }
 }

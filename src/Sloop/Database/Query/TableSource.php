@@ -45,15 +45,4 @@ final readonly class TableSource
             );
         }
     }
-
-    /**
-     * The name the statement refers to these rows by.
-     *
-     * @return string The alias when one was given, otherwise the table name as written
-     */
-    public function name(): string
-    {
-        // A statement read as a table always has an alias; the constructor refuses one without.
-        return $this->alias ?? ($this->source instanceof SubQuery ? '' : $this->source);
-    }
 }

@@ -110,11 +110,12 @@ final class Update extends BuilderWhere
      * least one condition: one without any pairs every row with every other,
      * so the statement is refused when it is compiled rather than run.
      *
-     * An alias names the joined rows the way from() names the table read from,
-     * and carries the table prefix the same way, so a column written as `a.id`
-     * reaches the name the join introduced. Every table in a statement goes by
-     * a name of its own, so a table joined twice needs an alias on one of them;
-     * two under one name are refused when the statement is compiled.
+     * An alias names the joined rows and carries the table prefix the way a
+     * table name does, so a column written as `a.id` reaches the name the join
+     * introduced. Every table in a statement goes by a name of its own, so a
+     * table joined twice, or the updated table joined to itself, needs an alias
+     * on the join; two tables of the same schema under one name are refused
+     * when the statement is compiled.
      *
      * @param  string                   $table Table to join, optionally schema qualified
      * @param  string|null              $alias Name to refer to the joined rows by, or null to refer to them by the table name
@@ -336,7 +337,7 @@ final class Update extends BuilderWhere
         $this->requireGroupsClosed();
         $this->requireMembershipSetsUnlimited();
         $this->requireJoinsUsable();
-        $this->requireJoinNamesDistinct($this->table);
+        $this->requireJoinNamesDistinct($this->table, null, []);
 
         if ($this->joins !== [] && ($this->orders !== [] || $this->limit !== null)) {
             throw new LogicException(

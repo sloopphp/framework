@@ -55,16 +55,6 @@ final readonly class Join
     }
 
     /**
-     * The name the statement refers to the joined rows by.
-     *
-     * @return string The alias when one was given, otherwise the table name as written
-     */
-    public function name(): string
-    {
-        return $this->alias ?? $this->table;
-    }
-
-    /**
      * Return this join with one more part on its ON clause.
      *
      * @internal Called by the query builders as they collect the ON clause.

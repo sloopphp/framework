@@ -300,8 +300,9 @@ final class UpdateJoinTest extends TestCase
         $exception = $this->assertThrows(LogicException::class, static fn () => $update->toSql());
 
         $this->assertSame(
-            'The join on `posts` goes by the name `users`, which the statement already uses,'
-            . ' and both servers refuse two tables under one name. Give one of them an alias.',
+            'The join on `posts` goes by the name `users`, which a table of the same schema in the statement'
+            . ' already goes by, and both servers refuse two tables under one name. Join it under an alias the'
+            . ' statement does not use yet.',
             $exception->getMessage(),
         );
     }
