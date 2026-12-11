@@ -232,7 +232,7 @@ class Grammar
      *
      * @param  SelectSpec               $spec Parts of the statement
      * @return CompiledSql              SQL and bindings, the bindings in placeholder order
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, this grammar writes no such window function or aggregate, an aggregate carries DISTINCT, a sort order or a separator it does not take, an operator is not one this grammar writes, an operator that reads a keyword compares two columns or is given a value other than null, true or false, null stands where the operator cannot read it, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     public function compileSelect(SelectSpec $spec): CompiledSql
@@ -278,7 +278,7 @@ class Grammar
      *
      * @param  UnionSpec                $spec Parts of the combined statement
      * @return CompiledSql              SQL and bindings, the bindings in placeholder order
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, this grammar writes no such window function or aggregate, an aggregate carries DISTINCT, a sort order or a separator it does not take, an operator is not one this grammar writes, an operator that reads a keyword compares two columns or is given a value other than null, true or false, null stands where the operator cannot read it, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     public function compileUnion(UnionSpec $spec): CompiledSql
@@ -320,7 +320,7 @@ class Grammar
      *
      * @param  UpdateSpec               $spec Parts of the statement
      * @return CompiledSql              SQL and bindings, the bindings in placeholder order
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, this grammar writes no such window function, an operator is not one this grammar writes, an operator that reads a keyword compares two columns or is given a value other than null, true or false, null stands where the operator cannot read it, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     public function compileUpdate(UpdateSpec $spec): CompiledSql
@@ -439,7 +439,7 @@ class Grammar
      *
      * @param  DeleteSpec               $spec Parts of the statement
      * @return CompiledSql              SQL and bindings, the bindings in placeholder order
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, this grammar writes no such window function, an operator is not one this grammar writes, an operator that reads a keyword compares two columns or is given a value other than null, true or false, null stands where the operator cannot read it, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     public function compileDelete(DeleteSpec $spec): CompiledSql
@@ -475,7 +475,7 @@ class Grammar
      *
      * @param  list<CommonTableExpression> $commonTables Statements the clause names, in the order they are written
      * @return CompiledSql                 The clause ending in a space, with the bindings of the statements it names; empty when there are none
-     * @throws LogicException              When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException              When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException    When an identifier is malformed, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileWith(array $commonTables): CompiledSql
@@ -586,7 +586,7 @@ class Grammar
      *
      * @param  list<string|Expression|SelectedColumn|WindowExpression|FunctionCall> $columns Columns to select; empty selects everything
      * @return CompiledSql                                                          Select list and the bindings of anything in it that carries values
-     * @throws LogicException                                                       When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException                                                       When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException                                             When an identifier is malformed, this grammar writes no such window function or aggregate, an aggregate carries DISTINCT, a sort order or a separator it does not take, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileColumns(array $columns): CompiledSql
@@ -624,7 +624,7 @@ class Grammar
      *
      * @param  SelectedColumn           $column What to select and the name to return it under
      * @return CompiledSql              The position as written, with the bindings of anything carrying values
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, this grammar writes no such window function or aggregate, an aggregate carries DISTINCT, a sort order or a separator it does not take, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileSelectedColumn(SelectedColumn $column): CompiledSql
@@ -657,7 +657,7 @@ class Grammar
      *
      * @param  string|TableSource       $table What the statement reads from; a bare string names a table with no alias
      * @return CompiledSql              FROM clause led by a space, with the bindings of a statement read as a table
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When the table name or an identifier is malformed, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileFrom(string|TableSource $table): CompiledSql
@@ -685,9 +685,12 @@ class Grammar
      * built by hand, and it is written as it was described rather than being
      * second-guessed.
      *
+     * An alias takes the table prefix the way compileFrom() writes one, so the
+     * name the join introduces and a column reference to it are spelled alike.
+     *
      * @param  list<Join>               $joins Joins in the order they were added
      * @return CompiledSql              Joins led by a space, empty when there are none
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, an operator is not one this grammar writes, an operator that reads a keyword compares two columns or is given a value other than null, true or false, null stands where the operator cannot read it, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileJoin(array $joins): CompiledSql
@@ -696,9 +699,12 @@ class Grammar
         $bindings = [];
 
         foreach ($joins as $join) {
-            $on = $this->compileConditionList($join->conditions, ' ON ');
+            $on    = $this->compileConditionList($join->conditions, ' ON ');
+            $alias = $join->alias === null
+                ? ''
+                : ' AS ' . IdentifierQuoter::quoteSegment($this->prefix . $join->alias);
 
-            $sql .= ' ' . $join->type->value . ' ' . $this->quoteTable($join->table) . $on->sql;
+            $sql .= ' ' . $join->type->value . ' ' . $this->quoteTable($join->table) . $alias . $on->sql;
             foreach ($on->bindings as $binding) {
                 $bindings[] = $binding;
             }
@@ -888,7 +894,7 @@ class Grammar
      *
      * @param  list<WherePart>          $conditions Parts of the clause in the order they were added
      * @return CompiledSql              HAVING clause led by a space, empty when there are no conditions
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, an operator is not one this grammar writes, an operator that reads a keyword compares two columns or is given a value other than null, true or false, null stands where the operator cannot read it, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileHaving(array $conditions): CompiledSql
@@ -904,7 +910,7 @@ class Grammar
      *
      * @param  list<WherePart>          $conditions Parts of the clause in the order they were added
      * @return CompiledSql              WHERE clause led by a space, empty when there are no conditions
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, an operator is not one this grammar writes, an operator that reads a keyword compares two columns or is given a value other than null, true or false, null stands where the operator cannot read it, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileWhere(array $conditions): CompiledSql
@@ -927,7 +933,7 @@ class Grammar
      * @param  list<WherePart>          $conditions Parts of the clause in the order they were added
      * @param  string                   $lead       Keyword introducing the clause, spaced as it is written
      * @return CompiledSql              The clause led by the keyword, empty when nothing would reach the server
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, an operator is not one this grammar writes, an operator that reads a keyword compares two columns or is given a value other than null, true or false, null stands where the operator cannot read it, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileConditionList(array $conditions, string $lead): CompiledSql
@@ -977,7 +983,7 @@ class Grammar
      *
      * @param  WherePart                $part Part to compile
      * @return CompiledSql              The part as SQL, with the bindings it needs
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, an operator is not one this grammar writes, an operator that reads a keyword compares two columns or is given a value other than null, true or false, null stands where the operator cannot read it, the part is a parenthesis (GroupBoundary), or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileWherePart(WherePart $part): CompiledSql
@@ -1319,7 +1325,7 @@ class Grammar
      *
      * @param  InCondition              $condition Membership test to compile
      * @return CompiledSql              The test as SQL, with the bindings it needs
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileIn(InCondition $condition): CompiledSql
@@ -1360,7 +1366,7 @@ class Grammar
      *
      * @param  ExistsCondition          $condition Presence test to compile
      * @return CompiledSql              The test as SQL, with the bindings it needs
-     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, or a nested statement names a window function its own grammar does not write, holds a comparison whose operator its own grammar does not write or that has null where that operator cannot read it, or holds an aggregate carrying DISTINCT, a sort order or a separator it does not take
      */
     protected function compileExists(ExistsCondition $condition): CompiledSql

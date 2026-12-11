@@ -36,14 +36,22 @@ final readonly class Join
      * @param  JoinType                 $type       Which rows to keep when the conditions find no match
      * @param  string                   $table      Table to join, optionally schema qualified
      * @param  array<int|string, mixed> $conditions WherePart instances for the ON clause
-     * @throws InvalidArgumentException When a condition is not a WherePart
+     * @param  string|null              $alias      Name to refer to the joined rows by, or null to refer to them by the table name
+     * @throws InvalidArgumentException When a condition is not a WherePart, or the alias is not a single name
      */
     public function __construct(
         public JoinType $type,
         public string $table,
         array $conditions = [],
+        public ?string $alias = null,
     ) {
         $this->conditions = ClauseParts::toConditions($conditions);
+
+        if ($alias !== null && \count(IdentifierQuoter::split($alias)) !== 1) {
+            throw new InvalidArgumentException(
+                'An alias is one name, so it cannot be qualified, got ' . $alias . '.',
+            );
+        }
     }
 
     /**
@@ -56,7 +64,7 @@ final readonly class Join
      */
     public function with(WherePart $part): self
     {
-        return new self($this->type, $this->table, [...$this->conditions, $part]);
+        return new self($this->type, $this->table, [...$this->conditions, $part], $this->alias);
     }
 
     /**

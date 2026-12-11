@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Unit\Database\Query;
 
+use Closure;
 use InvalidArgumentException;
 use LogicException;
 use PDO;
@@ -387,5 +388,201 @@ final class SelectJoinTest extends TestCase
             'SELECT `wp_users`.`id` FROM `wp_users` JOIN `wp_posts` ON `wp_posts`.`user_id` = `wp_users`.`id`',
             $select->toSql(),
         );
+    }
+
+    public function testAJoinAliasIsWrittenAfterTheTableName(): void
+    {
+        $select = $this->connection->select('a.name', 'e.name')
+            ->from('posts')
+            ->join('users', 'a')->on('a.id', '=', 'posts.author_id')
+            ->leftJoin('users', 'e')->on('e.id', '=', 'posts.editor_id');
+
+        $this->assertSame(
+            'SELECT `a`.`name`, `e`.`name` FROM `posts`'
+            . ' JOIN `users` AS `a` ON `a`.`id` = `posts`.`author_id`'
+            . ' LEFT JOIN `users` AS `e` ON `e`.`id` = `posts`.`editor_id`',
+            $select->toSql(),
+        );
+    }
+
+    public function testRightJoinTakesAnAliasAsWell(): void
+    {
+        $select = $this->select()->rightJoin('posts', 'p')->on('p.user_id', '=', 'users.id');
+
+        $this->assertStringContainsString('RIGHT JOIN `posts` AS `p` ON `p`.`user_id` = `users`.`id`', $select->toSql());
+    }
+
+    public function testTheTablePrefixReachesAJoinAliasAndTheColumnsWrittenAgainstIt(): void
+    {
+        $this->connection->setGrammar(new Grammar('wp_'));
+
+        $select = $this->connection->select('a.name')
+            ->from('posts')
+            ->join('users', 'a')
+            ->on('a.id', '=', 'posts.author_id');
+
+        $this->assertSame(
+            'SELECT `wp_a`.`name` FROM `wp_posts` JOIN `wp_users` AS `wp_a` ON `wp_a`.`id` = `wp_posts`.`author_id`',
+            $select->toSql(),
+        );
+    }
+
+    public function testAQualifiedJoinAliasIsRefused(): void
+    {
+        $select = $this->select();
+
+        $exception = $this->assertThrows(InvalidArgumentException::class, static fn () => $select->join('posts', 'db.p'));
+
+        $this->assertSame('An alias is one name, so it cannot be qualified, got db.p.', $exception->getMessage());
+    }
+
+    public function testAnAliasStaysOnItsJoinWhenOnConditionsAreAdded(): void
+    {
+        $select = $this->select()
+            ->join('posts', 'p')
+            ->on('p.user_id', '=', 'users.id')
+            ->andOn('p.id', '=', 'users.id');
+
+        $this->assertStringContainsString(
+            'JOIN `posts` AS `p` ON `p`.`user_id` = `users`.`id` AND `p`.`id` = `users`.`id`',
+            $select->toSql(),
+        );
+    }
+
+    /**
+     * @return array<string, array{0: Closure(Connection): Select, 1: string, 2: string}>
+     */
+    public static function overlapsBothServersRefuse(): array
+    {
+        return [
+            'the same table joined twice, neither aliased' => [
+                static fn (Connection $c): Select => $c->select('users.id')->from('users')
+                    ->join('posts')->on('posts.user_id', '=', 'users.id')
+                    ->join('posts')->on('posts.id', '=', 'users.id'),
+                'posts',
+                'posts',
+            ],
+            'the table read from joined again without an alias' => [
+                static fn (Connection $c): Select => $c->select('users.id')->from('users')
+                    ->join('users')->on('users.id', '=', 'users.id'),
+                'users',
+                'users',
+            ],
+            'a common table expression joined to itself without an alias' => [
+                static fn (Connection $c): Select => $c->select('x.id')
+                    ->with('x', $c->select('id')->from('users'))
+                    ->from('x')
+                    ->join('x')->on('x.id', '=', 'x.id'),
+                'x',
+                'x',
+            ],
+            'an alias naming the table read from, both written with a schema' => [
+                static fn (Connection $c): Select => $c->select('t.id')->from('archive.t')
+                    ->join('archive.u', 't')->on('t.id', '=', 't.id'),
+                'archive.u',
+                't',
+            ],
+            'one alias on two tables written with the same schema' => [
+                static fn (Connection $c): Select => $c->select('x.id')->from('archive.t', 'x')
+                    ->join('archive.u', 'x')->on('x.id', '=', 'x.id'),
+                'archive.u',
+                'x',
+            ],
+        ];
+    }
+
+    /**
+     * @param Closure(Connection): Select $build
+     */
+    #[DataProvider('overlapsBothServersRefuse')]
+    public function testAnOverlapBothServersRefuseIsRefusedWhenTheStatementIsCompiled(Closure $build, string $table, string $name): void
+    {
+        $select = $build($this->connection);
+
+        $exception = $this->assertThrows(LogicException::class, static fn () => $select->toSql());
+
+        $this->assertSame(
+            'The join on `' . $table . '` goes by the name `' . $name . '`, which another table of the same'
+            . ' schema in the statement already goes by, and both servers refuse two tables under one name.'
+            . ' Join it under an alias the statement does not use yet.',
+            $exception->getMessage(),
+        );
+    }
+
+    public function testJoinsAfterOneLeftToTheServerAreStillChecked(): void
+    {
+        $select = $this->select()
+            ->join('comments', 'posts')->on('posts.id', '=', 'users.id')
+            ->join('tags')->on('tags.id', '=', 'users.id')
+            ->join('tags')->on('tags.user_id', '=', 'users.id');
+
+        $this->assertThrows(LogicException::class, static fn () => $select->toSql());
+    }
+
+    public function testTheTableReadFromMayBeJoinedAgainUnderAnAlias(): void
+    {
+        $select = $this->connection->select('users.id', 'boss.id')
+            ->from('users')
+            ->join('users', 'boss')
+            ->on('boss.id', '=', 'users.boss_id');
+
+        $this->assertSame(
+            'SELECT `users`.`id`, `boss`.`id` FROM `users` JOIN `users` AS `boss` ON `boss`.`id` = `users`.`boss_id`',
+            $select->toSql(),
+        );
+    }
+
+    /**
+     * @return array<string, array{0: Closure(Connection): Select}>
+     */
+    public static function overlapsLeftToTheServer(): array
+    {
+        // MySQL accepts each of the first three when exactly one of the two
+        // names is a common table expression, which a WITH clause of an
+        // enclosing statement can make it.
+        return [
+            'one alias on two tables written without a schema' => [
+                static fn (Connection $c): Select => $c->select('x.id')->from('users', 'x')
+                    ->join('posts', 'x')->on('x.id', '=', 'x.id'),
+            ],
+            'an alias naming the table read from' => [
+                static fn (Connection $c): Select => $c->select('x.id')->from('x')
+                    ->join('posts', 'x')->on('x.id', '=', 'x.id'),
+            ],
+            'a table named like an earlier alias' => [
+                static fn (Connection $c): Select => $c->select('x.id')->from('users')
+                    ->join('comments', 'x')->on('x.id', '=', 'users.id')
+                    ->join('x')->on('x.id', '=', 'users.id'),
+            ],
+            'one alias on tables of two schemas' => [
+                static fn (Connection $c): Select => $c->select('x.id')->from('archive.t', 'x')
+                    ->join('backup.u', 'x')->on('x.id', '=', 'x.id'),
+            ],
+            'a schema written on one side only' => [
+                static fn (Connection $c): Select => $c->select('x.id')->from('archive.x')
+                    ->join('x')->on('x.id', '=', 'x.id'),
+            ],
+            'a statement read as a table and a join under its alias' => [
+                static fn (Connection $c): Select => $c->select('x.id')
+                    ->from($c->select('id')->from('users'), 'x')
+                    ->join('posts', 'x')->on('x.id', '=', 'x.id'),
+            ],
+            'names differing only in case' => [
+                static fn (Connection $c): Select => $c->select('x.id')->from('users')
+                    ->join('x')->on('x.id', '=', 'users.id')
+                    ->join('X')->on('X.id', '=', 'users.id'),
+            ],
+        ];
+    }
+
+    /**
+     * @param Closure(Connection): Select $build
+     */
+    #[DataProvider('overlapsLeftToTheServer')]
+    public function testAnOverlapNotCertainToBeRefusedIsLeftToTheServer(Closure $build): void
+    {
+        $select = $build($this->connection);
+
+        $this->assertStringContainsString('`x`.`id`', $select->toSql());
     }
 }

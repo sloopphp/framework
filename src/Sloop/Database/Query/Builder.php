@@ -50,16 +50,18 @@ abstract class Builder extends Query
     /**
      * Start a join and make it the one that ON conditions are added to.
      *
-     * @param  JoinType       $type  Which rows to keep when the conditions find no match
-     * @param  string         $table Table to join, optionally schema qualified
-     * @return static         This builder
-     * @throws LogicException When the join before this one left a group of ON conditions open
+     * @param  JoinType                 $type  Which rows to keep when the conditions find no match
+     * @param  string                   $table Table to join, optionally schema qualified
+     * @param  string|null              $alias Name to refer to the joined rows by, or null to refer to them by the table name
+     * @return static                   This builder
+     * @throws LogicException           When the join before this one left a group of ON conditions open
+     * @throws InvalidArgumentException When the alias is not a single name
      */
-    protected function addJoin(JoinType $type, string $table): static
+    protected function addJoin(JoinType $type, string $table, ?string $alias = null): static
     {
         $this->requireOnGroupsClosed();
 
-        $this->joins[] = new Join($type, $table);
+        $this->joins[] = new Join($type, $table, [], $alias);
 
         return $this;
     }
@@ -150,6 +152,76 @@ abstract class Builder extends Query
                     'The join on `' . $join->table . '` carries no ON condition, so it would pair every row'
                     . ' with every other. Add one with on(), or write the cross join as a raw statement.',
                 );
+            }
+        }
+    }
+
+    /**
+     * Refuse a join whose name both servers are certain to refuse.
+     *
+     * Each table in a statement is referred to by a name — its alias, or the
+     * last segment of the table name where it has none. Both servers refuse
+     * two tables of the same schema under one name (error 1066), but MySQL
+     * accepts the overlap when exactly one of the two is a common table
+     * expression, and whether a bare name is one can depend on a WITH clause of
+     * an enclosing statement, which this statement cannot see.
+     *
+     * Where a name can be a common table expression, only two overlaps are
+     * refused here, those that are refused whatever the names turn out to be:
+     *
+     * - neither table has an alias and both are written the same way, so both
+     *   names point at the same thing, whether table or common table expression
+     * - both tables are written with a schema, which a common table expression
+     *   cannot have, and the schema and the name are the same
+     *
+     * Where no name can be one, every overlap of the same written schema and
+     * name is refused, because every name then points at a table.
+     *
+     * Names that differ only in case (a setting of the server,
+     * lower_case_table_names) and a schema written on one side only (which may
+     * or may not be the default one) are always left for the server to decide.
+     *
+     * @param  string|null              $sourceTable            Table the statement reads from or writes to, or null when it is not a named table
+     * @param  string|null              $sourceAlias            Alias of that table, or null for none
+     * @param  bool                     $namesCanBeCommonTables Whether a name of the statement can refer to a common table expression
+     * @return void
+     * @throws LogicException           When a join and the statement's table, or two joins, overlap in one of the ways described above
+     * @throws InvalidArgumentException When a table name has an empty segment
+     */
+    protected function requireJoinNamesDistinct(?string $sourceTable, ?string $sourceAlias, bool $namesCanBeCommonTables): void
+    {
+        $all       = [];
+        $unaliased = [];
+        $qualified = [];
+
+        $references = $sourceTable === null ? [] : [[$sourceTable, $sourceAlias]];
+        foreach ($this->joins as $join) {
+            $references[] = [$join->table, $join->alias];
+        }
+
+        foreach ($references as [$table, $alias]) {
+            $segments = IdentifierQuoter::split($table);
+            $name     = $alias ?? $segments[\count($segments) - 1];
+            $key      = serialize([\array_slice($segments, 0, -1), $name]);
+
+            $clashes = $namesCanBeCommonTables
+                ? ($alias === null && isset($unaliased[$key])) || (\count($segments) > 1 && isset($qualified[$key]))
+                : isset($all[$key]);
+            if ($clashes) {
+                throw new LogicException(
+                    'The join on `' . $table . '` goes by the name `' . $name . '`, which another table of the'
+                    . ' same schema in the statement already goes by, and both servers refuse two tables under'
+                    . ' one name. Join it under an alias the statement does not use yet.',
+                );
+            }
+
+            $all[$key] = true;
+            if ($alias === null) {
+                $unaliased[$key] = true;
+            }
+
+            if (\count($segments) > 1) {
+                $qualified[$key] = true;
             }
         }
     }

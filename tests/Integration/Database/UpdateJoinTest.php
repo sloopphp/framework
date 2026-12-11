@@ -179,4 +179,21 @@ final class UpdateJoinTest extends TransactionalIntegrationTestCase
         $this->assertSame(1, $changed, 'only alice has both a post and a settings row');
         $this->assertSame('settled,active,active', $this->column('users', 'status'));
     }
+
+    public function testTheSameTableJoinedTwiceUnderTwoAliasesNarrowsTheUpdate(): void
+    {
+        $changed = $this->connection->update('users')
+            ->join('posts', 'published')
+            ->on('published.user_id', '=', 'users.id')
+            ->andOn('published.published', '=', Expression::of('?', [1]))
+            ->join('posts', 'draft')
+            ->on('draft.user_id', '=', 'users.id')
+            ->andOn('draft.published', '=', Expression::of('?', [0]))
+            ->set(['users.status' => Expression::of('draft.title')])
+            ->allowWithoutWhere()
+            ->execute();
+
+        $this->assertSame(1, $changed, 'only alice has both a published post and a draft');
+        $this->assertSame('alice draft,active,active', $this->column('users', 'status'));
+    }
 }

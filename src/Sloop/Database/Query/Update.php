@@ -110,13 +110,23 @@ final class Update extends BuilderWhere
      * least one condition: one without any pairs every row with every other,
      * so the statement is refused when it is compiled rather than run.
      *
-     * @param  string         $table Table to join, optionally schema qualified
-     * @return static         This builder
-     * @throws LogicException When the join before this one left a group of ON conditions open
+     * An alias names the joined rows and carries the table prefix the way a
+     * table name does, so a column written as `a.id` reaches the name the join
+     * introduced. Every table in a statement goes by a name of its own, so a
+     * table joined twice, or the updated table joined to itself, needs an alias
+     * on the join. The overlaps both servers are certain to refuse are refused
+     * when the statement is compiled; Builder::requireJoinNamesDistinct() lists
+     * them.
+     *
+     * @param  string                   $table Table to join, optionally schema qualified
+     * @param  string|null              $alias Name to refer to the joined rows by, or null to refer to them by the table name
+     * @return static                   This builder
+     * @throws LogicException           When the join before this one left a group of ON conditions open
+     * @throws InvalidArgumentException When the alias is not a single name
      */
-    public function join(string $table): static
+    public function join(string $table, ?string $alias = null): static
     {
-        return $this->addJoin(JoinType::Inner, $table);
+        return $this->addJoin(JoinType::Inner, $table, $alias);
     }
 
     /**
@@ -127,25 +137,29 @@ final class Update extends BuilderWhere
      * meant, join() says so; narrowing a left join in where() drops the
      * unmatched rows again by testing columns that read back as null.
      *
-     * @param  string         $table Table to join, optionally schema qualified
-     * @return static         This builder
-     * @throws LogicException When the join before this one left a group of ON conditions open
+     * @param  string                   $table Table to join, optionally schema qualified
+     * @param  string|null              $alias Name to refer to the joined rows by, or null to refer to them by the table name
+     * @return static                   This builder
+     * @throws LogicException           When the join before this one left a group of ON conditions open
+     * @throws InvalidArgumentException When the alias is not a single name
      */
-    public function leftJoin(string $table): static
+    public function leftJoin(string $table, ?string $alias = null): static
     {
-        return $this->addJoin(JoinType::Left, $table);
+        return $this->addJoin(JoinType::Left, $table, $alias);
     }
 
     /**
      * Join a table, keeping every row of it whether it pairs or not.
      *
-     * @param  string         $table Table to join, optionally schema qualified
-     * @return static         This builder
-     * @throws LogicException When the join before this one left a group of ON conditions open
+     * @param  string                   $table Table to join, optionally schema qualified
+     * @param  string|null              $alias Name to refer to the joined rows by, or null to refer to them by the table name
+     * @return static                   This builder
+     * @throws LogicException           When the join before this one left a group of ON conditions open
+     * @throws InvalidArgumentException When the alias is not a single name
      */
-    public function rightJoin(string $table): static
+    public function rightJoin(string $table, ?string $alias = null): static
     {
-        return $this->addJoin(JoinType::Right, $table);
+        return $this->addJoin(JoinType::Right, $table, $alias);
     }
 
     /**
@@ -316,7 +330,7 @@ final class Update extends BuilderWhere
      * Write this statement as SQL together with the values its placeholders need.
      *
      * @return CompiledSql
-     * @throws LogicException           When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      */
     public function compile(): CompiledSql
@@ -324,6 +338,8 @@ final class Update extends BuilderWhere
         $this->requireGroupsClosed();
         $this->requireMembershipSetsUnlimited();
         $this->requireJoinsUsable();
+        // An UPDATE has no WITH clause and is never nested, so every name is a table.
+        $this->requireJoinNamesDistinct($this->table, null, false);
 
         if ($this->joins !== [] && ($this->orders !== [] || $this->limit !== null)) {
             throw new LogicException(
@@ -360,7 +376,7 @@ final class Update extends BuilderWhere
      * The SQL of this statement, with the placeholders left in place.
      *
      * @return string
-     * @throws LogicException           When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      */
     public function toSql(): string
@@ -372,7 +388,7 @@ final class Update extends BuilderWhere
      * The values for the placeholders of this statement, in placeholder order.
      *
      * @return list<scalar|null>
-     * @throws LogicException           When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException           When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      */
     public function toBindings(): array
@@ -388,7 +404,7 @@ final class Update extends BuilderWhere
      * refuses.
      *
      * @return string
-     * @throws LogicException              When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
+     * @throws LogicException              When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, or a window's RANGE frame has an offset without exactly one sort term
      * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws RuntimeException            When the driver declines to quote a string
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
@@ -411,7 +427,7 @@ final class Update extends BuilderWhere
      * so where this runs is whatever the route answers now.
      *
      * @return int                         Rows changed
-     * @throws LogicException              When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or the connection is in strict mode and nothing narrows the statement
+     * @throws LogicException              When there is nothing to assign, a group of conditions or of ON conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, a join is paired with ORDER BY or LIMIT, an offset was set, the set of an IN test carries a limit, a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or the connection is in strict mode and nothing narrows the statement
      * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
      * @throws DatabaseConnectionException When the connection cannot be obtained
