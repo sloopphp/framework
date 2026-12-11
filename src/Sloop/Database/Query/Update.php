@@ -338,7 +338,8 @@ final class Update extends BuilderWhere
         $this->requireGroupsClosed();
         $this->requireMembershipSetsUnlimited();
         $this->requireJoinsUsable();
-        $this->requireJoinNamesDistinct($this->table, null);
+        // An UPDATE has no WITH clause and is never nested, so every name is a table.
+        $this->requireJoinNamesDistinct($this->table, null, false);
 
         if ($this->joins !== [] && ($this->orders !== [] || $this->limit !== null)) {
             throw new LogicException(

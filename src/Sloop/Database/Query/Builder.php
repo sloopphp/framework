@@ -166,27 +166,31 @@ abstract class Builder extends Query
      * expression, and whether a bare name is one can depend on a WITH clause of
      * an enclosing statement, which this statement cannot see.
      *
-     * So only two overlaps are refused here, those that are refused whatever
-     * the names turn out to be:
+     * Where a name can be a common table expression, only two overlaps are
+     * refused here, those that are refused whatever the names turn out to be:
      *
      * - neither table has an alias and both are written the same way, so both
      *   names point at the same thing, whether table or common table expression
      * - both tables are written with a schema, which a common table expression
      *   cannot have, and the schema and the name are the same
      *
-     * Every other overlap is left for the server to decide, and so are names
-     * that differ only in case (a setting of the server, lower_case_table_names)
-     * and a schema written on one side only (which may or may not be the
-     * default one).
+     * Where no name can be one, every overlap of the same written schema and
+     * name is refused, because every name then points at a table.
      *
-     * @param  string|null              $sourceTable Table the statement reads from or writes to, or null when it is not a named table
-     * @param  string|null              $sourceAlias Alias of that table, or null for none
+     * Names that differ only in case (a setting of the server,
+     * lower_case_table_names) and a schema written on one side only (which may
+     * or may not be the default one) are always left for the server to decide.
+     *
+     * @param  string|null              $sourceTable            Table the statement reads from or writes to, or null when it is not a named table
+     * @param  string|null              $sourceAlias            Alias of that table, or null for none
+     * @param  bool                     $namesCanBeCommonTables Whether a name of the statement can refer to a common table expression
      * @return void
-     * @throws LogicException           When a join and the statement's table, or two joins, overlap in one of the two ways described above
+     * @throws LogicException           When a join and the statement's table, or two joins, overlap in one of the ways described above
      * @throws InvalidArgumentException When a table name has an empty segment
      */
-    protected function requireJoinNamesDistinct(?string $sourceTable, ?string $sourceAlias): void
+    protected function requireJoinNamesDistinct(?string $sourceTable, ?string $sourceAlias, bool $namesCanBeCommonTables): void
     {
+        $all       = [];
         $unaliased = [];
         $qualified = [];
 
@@ -200,8 +204,9 @@ abstract class Builder extends Query
             $name     = $alias ?? $segments[\count($segments) - 1];
             $key      = serialize([\array_slice($segments, 0, -1), $name]);
 
-            $clashes = ($alias === null && isset($unaliased[$key]))
-                || (\count($segments) > 1 && isset($qualified[$key]));
+            $clashes = $namesCanBeCommonTables
+                ? ($alias === null && isset($unaliased[$key])) || (\count($segments) > 1 && isset($qualified[$key]))
+                : isset($all[$key]);
             if ($clashes) {
                 throw new LogicException(
                     'The join on `' . $table . '` goes by the name `' . $name . '`, which another table of the'
@@ -210,6 +215,7 @@ abstract class Builder extends Query
                 );
             }
 
+            $all[$key] = true;
             if ($alias === null) {
                 $unaliased[$key] = true;
             }

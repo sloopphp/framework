@@ -1200,7 +1200,7 @@ final class Select extends BuilderWhere
         $this->requireGroupsClosed();
         $this->requireMembershipSetsUnlimited();
         $this->requireJoinsUsable();
-        $this->requireJoinNamesDistinct($from->source instanceof SubQuery ? null : $from->source, $from->alias);
+        $this->requireJoinNamesDistinct($from->source instanceof SubQuery ? null : $from->source, $from->alias, true);
         $this->requireHavingGroupsClosed();
         self::requireOffsetLimited($limit, $offset);
 

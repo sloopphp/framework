@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Unit\Database\Query;
 
+use Closure;
 use LogicException;
 use PDO;
 use Pdo\Sqlite;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sloop\Database\Connection;
 use Sloop\Database\Query\Expression;
@@ -317,14 +319,67 @@ final class UpdateJoinTest extends TestCase
         $this->assertThrows(LogicException::class, static fn () => $update->toSql());
     }
 
-    public function testAnAliasNamingTheUpdatedTableWithoutASchemaIsLeftToTheServer(): void
+    /**
+     * @return array<string, array{0: Closure(Update): Update, 1: string, 2: string}>
+     */
+    public static function overlapsRefusedOnlyInAnUpdate(): array
+    {
+        return [
+            'an alias naming the updated table' => [
+                static fn (Update $u): Update => $u->join('posts', 'users')->on('users.id', '=', 'users.id'),
+                'posts',
+                'users',
+            ],
+            'two joins under one alias' => [
+                static fn (Update $u): Update => $u->join('posts', 'p')->on('p.user_id', '=', 'users.id')
+                    ->join('comments', 'p')->on('p.id', '=', 'users.id'),
+                'comments',
+                'p',
+            ],
+            'a table named like an earlier alias' => [
+                static fn (Update $u): Update => $u->join('comments', 'posts')->on('posts.id', '=', 'users.id')
+                    ->join('posts')->on('posts.user_id', '=', 'users.id'),
+                'posts',
+                'posts',
+            ],
+        ];
+    }
+
+    /**
+     * @param Closure(Update): Update $build
+     */
+    #[DataProvider('overlapsRefusedOnlyInAnUpdate')]
+    public function testAnOverlapIsRefusedInAnUpdateWhereEveryNameIsATable(Closure $build, string $table, string $name): void
+    {
+        $update = $build($this->update())->set(['users.status' => 'vip']);
+
+        $exception = $this->assertThrows(LogicException::class, static fn () => $update->toSql());
+
+        $this->assertSame(
+            'The join on `' . $table . '` goes by the name `' . $name . '`, which another table of the same schema'
+            . ' in the statement already goes by, and both servers refuse two tables under one name. Join it under'
+            . ' an alias the statement does not use yet.',
+            $exception->getMessage(),
+        );
+    }
+
+    public function testAnUpdateLeavesNamesDifferingOnlyInCaseToTheServer(): void
     {
         $update = $this->update()
-            ->join('posts', 'users')
-            ->on('users.id', '=', 'users.id')
+            ->join('posts', 'p')->on('p.user_id', '=', 'users.id')
+            ->join('comments', 'P')->on('P.id', '=', 'users.id')
             ->set(['users.status' => 'vip']);
 
-        $this->assertStringContainsString('JOIN `posts` AS `users`', $update->toSql());
+        $this->assertStringContainsString('JOIN `comments` AS `P`', $update->toSql());
+    }
+
+    public function testAnUpdateLeavesASchemaWrittenOnOneSideOnlyToTheServer(): void
+    {
+        $update = $this->update()
+            ->join('archive.posts', 'users')->on('users.id', '=', 'users.id')
+            ->set(['users.status' => 'vip']);
+
+        $this->assertStringContainsString('JOIN `archive`.`posts` AS `users`', $update->toSql());
     }
 
     public function testTwoJoinsUnderOneNameAreRefused(): void
