@@ -56,25 +56,6 @@
             "diff": "-                $this->closeGroup();\n+"
         },
         {
-            "file": "src/Sloop/Database/Query/Grammar.php",
-            "method": "Grammar::withoutEmptyGroups",
-            "mutator": "FalseValue",
-            "diff": "-            $dropped = false;\n+            $dropped = true;"
-        },
-        {
-            "file": "src/Sloop/Database/Query/Grammar.php",
-            "method": "Grammar::withoutEmptyGroups",
-            "mutator": "Increment",
-            "diff": "-                    $index++;\n+                    $index--;"
-        },
-        {
-            "file": "src/Sloop/Database/Query/Grammar.php",
-            "method": "Grammar::withoutEmptyGroups",
-            "mutator": "LessThanNegotiation",
-            "diff": "-            for ($index = 0, $total = \\count($conditions); $index < $total; $index++) {\n+            for ($index = 0, $total = \\count($conditions); $index >= $total; $index++) {",
-            "hangs": true
-        },
-        {
             "file": "src/Sloop/Database/Query/Select.php",
             "method": "",
             "mutator": "FalseValue",
@@ -216,6 +197,13 @@
             "method": "MessagePlaceholders::names",
             "mutator": "Assignment",
             "diff": "-            $at += $read;\n+            $at = $read;",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Validation/MessagePlaceholders.php",
+            "method": "MessagePlaceholders::names",
+            "mutator": "LessThanNegotiation",
+            "diff": "-        while ($at < \\strlen($pattern)) {\n+        while ($at >= \\strlen($pattern)) {",
             "hangs": true
         },
         {

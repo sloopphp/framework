@@ -135,11 +135,11 @@
         },
         "IncrementInteger": {
             "ignore": [
-                // Application::createServerRequestFromGlobals::1397 reads php://input,
+                // Application::createServerRequestFromGlobals::1398 reads php://input,
                 // which a PHPUnit process cannot fill: it is always '' there, so the
                 // offset argument cannot change what is read in a test. The limit
                 // logic itself is in RawBody, which is tested with a reader closure.
-                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1397",
+                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1398",
                 // CombiningRun::segmentHolds splits a segment into code points. In
                 // pairs, each pair's NFKD ends with the second one's non-starters
                 // added to the first one's when the second has no starter, so the
@@ -271,21 +271,6 @@
                 "Sloop\\Validation\\Rule"
             ]
         },
-        "ProtectedVisibility": {
-            // FieldRule::childUsingWithoutMessage, FieldRule::childFlags,
-            // FieldRule::childUnboundedList and FieldRule::childErrorPaths are
-            // defaults that ListRule and ShapeRule override. Made private,
-            // loading either class is a fatal error (#[\Override] finds no
-            // parent), which Infection reports as errored rather than killed,
-            // and .claude/mutation-baseline.php counts an errored mutant as a
-            // survivor.
-            "ignore": [
-                "Sloop\\Validation\\FieldRule::childUsingWithoutMessage",
-                "Sloop\\Validation\\FieldRule::childFlags",
-                "Sloop\\Validation\\FieldRule::childUnboundedList",
-                "Sloop\\Validation\\FieldRule::childErrorPaths"
-            ]
-        },
         "AssignCoalesce": {
             // Connection::dialect and RouteRequestHandler::reflectParameters
             // memoize with `??=`. Replacing it with `=` recomputes the value
@@ -305,13 +290,13 @@
         "Coalesce": {
             // Str::camel reads its memo with `??`. The mutation makes the
             // method recompute and overwrite the cache with the same value.
-            // Application::respond::361 passes a placeholder request to the security
+            // Application::respond::362 passes a placeholder request to the security
             // headers middleware when none could be built; the middleware does
             // not read the request, so always passing the placeholder gives the
             // same response.
             "ignore": [
                 "Sloop\\Support\\Str::camel",
-                "Sloop\\Foundation\\Application::respond::361",
+                "Sloop\\Foundation\\Application::respond::362",
                 // Validator::sharedKey takes, step by step, whichever of two
                 // meeting keys is not an element. Where both are steps, meeting
                 // means they are the same step, so reading the other key first
@@ -331,10 +316,10 @@
             ]
         },
         "FalseValue": {
-            // Application::createServerRequestFromGlobals::1397: see IncrementInteger
+            // Application::createServerRequestFromGlobals::1398: see IncrementInteger
             // (php://input is always '' in a PHPUnit process).
             "ignore": [
-                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1397",
+                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1398",
                 // Validator::hasDottedName only lets assertDistinctErrorKeys skip
                 // the comparison when no field name has a dot; answering true
                 // runs the comparison, which finds nothing for such names (see
@@ -500,7 +485,7 @@
                 // middleware. The fall-through builds a MiddlewareDispatcher
                 // with an empty pipeline, which delegates straight to the same
                 // final handler and returns the same response.
-                "Sloop\\Foundation\\Application::dispatchRoute::290",
+                "Sloop\\Foundation\\Application::dispatchRoute::291",
                 // TracingMiddleware::extractTraceId returns null for an empty
                 // header. The fall-through runs the traceparent regex against
                 // '', which cannot match, and returns null on the next line.

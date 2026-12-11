@@ -272,7 +272,7 @@ final class FormBodyTest extends TestCase
                 $this->request('PUT', 'application/x-www-form-urlencoded'),
                 static function (): array {
                     // Stands in for the warning that input variables were dropped.
-                    hex2bin('a');
+                    self::assertFalse(hex2bin('a'));
 
                     return [[], []];
                 },

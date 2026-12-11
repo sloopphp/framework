@@ -102,8 +102,9 @@ final class ContainerTest extends TestCase
 
     public function testSingletonClosureIsCalledOnlyOnce(): void
     {
-        $counter        = new \stdClass();
-        $counter->value = 0;
+        $counter = new class () {
+            public int $value = 0;
+        };
         $this->container->singleton(SimpleInterface::class, function () use ($counter) {
             $counter->value++;
 
