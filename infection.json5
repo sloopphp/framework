@@ -271,21 +271,6 @@
                 "Sloop\\Validation\\Rule"
             ]
         },
-        "ProtectedVisibility": {
-            // FieldRule::childUsingWithoutMessage, FieldRule::childFlags,
-            // FieldRule::childUnboundedList and FieldRule::childErrorPaths are
-            // defaults that ListRule and ShapeRule override. Made private,
-            // loading either class is a fatal error (#[\Override] finds no
-            // parent), which Infection reports as errored rather than killed,
-            // and .claude/mutation-baseline.php counts an errored mutant as a
-            // survivor.
-            "ignore": [
-                "Sloop\\Validation\\FieldRule::childUsingWithoutMessage",
-                "Sloop\\Validation\\FieldRule::childFlags",
-                "Sloop\\Validation\\FieldRule::childUnboundedList",
-                "Sloop\\Validation\\FieldRule::childErrorPaths"
-            ]
-        },
         "AssignCoalesce": {
             // Connection::dialect and RouteRequestHandler::reflectParameters
             // memoize with `??=`. Replacing it with `=` recomputes the value
