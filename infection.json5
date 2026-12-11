@@ -56,8 +56,8 @@
             // only through isset(), so its values do not matter. The method
             // holds no other true literal.
             // Builder::requireJoinNamesDistinct builds the same kind of set:
-            // $seen is read only through isset(), and the method holds no other
-            // true literal.
+            // $unaliased and $qualified are read only through isset(), and the
+            // method holds no other true literal.
             "ignore": [
                 "Sloop\\Container\\Container::autowire",
                 "Sloop\\Database\\Query\\Builder::requireJoinNamesDistinct",
@@ -223,7 +223,7 @@
             // store it there. The keys carry the schema segments, so a name
             // without a schema never shares a key with one that has a schema:
             // relaxing either place to `>= 1` adds or looks up keys that no
-            // qualified name can match. The method holds no other comparison.
+            // qualified name can match. The method holds no other `>`.
             "ignore": [
                 "Sloop\\Database\\Connection::sleepBackoff",
                 "Sloop\\Database\\Connection::logQuerySuccess",
