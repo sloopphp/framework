@@ -290,21 +290,41 @@ final class UpdateJoinTest extends TestCase
         );
     }
 
-    public function testAJoinUnderTheNameOfTheUpdatedTableIsRefused(): void
+    public function testTheUpdatedTableJoinedAgainWithoutAnAliasIsRefused(): void
     {
         $update = $this->update()
-            ->join('posts', 'users')
+            ->join('users')
             ->on('users.id', '=', 'users.id')
             ->set(['users.status' => 'vip']);
 
         $exception = $this->assertThrows(LogicException::class, static fn () => $update->toSql());
 
         $this->assertSame(
-            'The join on `posts` goes by the name `users`, which a table of the same schema in the statement'
+            'The join on `users` goes by the name `users`, which another table of the same schema in the statement'
             . ' already goes by, and both servers refuse two tables under one name. Join it under an alias the'
             . ' statement does not use yet.',
             $exception->getMessage(),
         );
+    }
+
+    public function testAnAliasNamingTheUpdatedTableIsRefusedWhenBothCarryTheSameSchema(): void
+    {
+        $update = $this->connection->update('archive.users')
+            ->join('archive.posts', 'users')
+            ->on('users.id', '=', 'users.id')
+            ->set(['users.status' => 'vip']);
+
+        $this->assertThrows(LogicException::class, static fn () => $update->toSql());
+    }
+
+    public function testAnAliasNamingTheUpdatedTableWithoutASchemaIsLeftToTheServer(): void
+    {
+        $update = $this->update()
+            ->join('posts', 'users')
+            ->on('users.id', '=', 'users.id')
+            ->set(['users.status' => 'vip']);
+
+        $this->assertStringContainsString('JOIN `posts` AS `users`', $update->toSql());
     }
 
     public function testTwoJoinsUnderOneNameAreRefused(): void

@@ -114,8 +114,9 @@ final class Update extends BuilderWhere
      * table name does, so a column written as `a.id` reaches the name the join
      * introduced. Every table in a statement goes by a name of its own, so a
      * table joined twice, or the updated table joined to itself, needs an alias
-     * on the join; two tables of the same schema under one name are refused
-     * when the statement is compiled.
+     * on the join. The overlaps both servers are certain to refuse are refused
+     * when the statement is compiled; Builder::requireJoinNamesDistinct() lists
+     * them.
      *
      * @param  string                   $table Table to join, optionally schema qualified
      * @param  string|null              $alias Name to refer to the joined rows by, or null to refer to them by the table name
@@ -337,7 +338,7 @@ final class Update extends BuilderWhere
         $this->requireGroupsClosed();
         $this->requireMembershipSetsUnlimited();
         $this->requireJoinsUsable();
-        $this->requireJoinNamesDistinct($this->table, null, []);
+        $this->requireJoinNamesDistinct($this->table, null);
 
         if ($this->joins !== [] && ($this->orders !== [] || $this->limit !== null)) {
             throw new LogicException(

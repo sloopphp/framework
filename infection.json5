@@ -218,9 +218,16 @@
             // elapsed time against the slow-query threshold; distinguishing
             // `>` from `>=` needs a query whose duration lands exactly on the
             // threshold, which no deterministic test can arrange.
+            // Builder::requireJoinNamesDistinct asks `count($segments) > 1` in two
+            // places, to look a schema-qualified name up in $qualified and to
+            // store it there. The keys carry the schema segments, so a name
+            // without a schema never shares a key with one that has a schema:
+            // relaxing either place to `>= 1` adds or looks up keys that no
+            // qualified name can match. The method holds no other comparison.
             "ignore": [
                 "Sloop\\Database\\Connection::sleepBackoff",
-                "Sloop\\Database\\Connection::logQuerySuccess"
+                "Sloop\\Database\\Connection::logQuerySuccess",
+                "Sloop\\Database\\Query\\Builder::requireJoinNamesDistinct"
             ]
         },
         "LogicalAnd": {
@@ -562,13 +569,13 @@
                 // own", which is what a second caller would need.
                 // Pinned to the line: the GroupBoundary list above it is killed
                 // by the same mutator.
-                "Sloop\\Database\\Query\\Select::compileReading::1240",
+                "Sloop\\Database\\Query\\Select::compileReading::1233",
                 // Select::compileOverUnion extends the same list for the same
                 // caller, reading a combined statement: chunkById() refuses a
                 // sort before it gets here, so the list is empty there too.
                 // Pinned to the line: the condition list beside it is killed
                 // by the same mutator.
-                "Sloop\\Database\\Query\\Select::compileOverUnion::1356"
+                "Sloop\\Database\\Query\\Select::compileOverUnion::1349"
             ]
         }
     },

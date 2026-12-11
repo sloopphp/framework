@@ -349,12 +349,9 @@ final class Select extends BuilderWhere
      * An alias names the joined rows the way from() names the table read from,
      * and carries the table prefix the same way, so a column written as `a.id`
      * reaches the name the join introduced. Every table in a statement goes by
-     * a name of its own, so a table joined twice needs an alias on one of them;
-     * two tables of the same schema under one name are refused when the
-     * statement is compiled. A statement read as a table and a common table
-     * expression are left out of that check, and so is a schema written on one
-     * side only, because whether the servers refuse those is not certain from
-     * the statement alone.
+     * a name of its own, so a table joined twice needs an alias on one of them.
+     * The overlaps both servers are certain to refuse are refused when the
+     * statement is compiled; Builder::requireJoinNamesDistinct() lists them.
      *
      * @param  string                   $table Table to join, optionally schema qualified
      * @param  string|null              $alias Name to refer to the joined rows by, or null to refer to them by the table name
@@ -1203,11 +1200,7 @@ final class Select extends BuilderWhere
         $this->requireGroupsClosed();
         $this->requireMembershipSetsUnlimited();
         $this->requireJoinsUsable();
-        $this->requireJoinNamesDistinct(
-            $from->source instanceof SubQuery ? null : $from->source,
-            $from->alias,
-            array_map(static fn (array $common): string => $common['table']->name, $this->commonTables),
-        );
+        $this->requireJoinNamesDistinct($from->source instanceof SubQuery ? null : $from->source, $from->alias);
         $this->requireHavingGroupsClosed();
         self::requireOffsetLimited($limit, $offset);
 
