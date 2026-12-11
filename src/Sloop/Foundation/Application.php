@@ -172,7 +172,6 @@ final class Application implements RequestHandlerInterface
         $this->container = new Container();
         $this->router    = new Router();
 
-        $this->registerCoreBindings();
         $this->loadConfig();
         $this->bootEncryption();
         $this->bootSigning();
@@ -186,6 +185,8 @@ final class Application implements RequestHandlerInterface
         $this->logDefault          = $this->readLogDefault($this->logChannels);
         $this->databaseConnections = $this->readDatabaseConnections();
         $this->databaseDefault     = $this->readDatabaseDefault($this->databaseConnections);
+        // The core bindings read the values above when they are resolved.
+        $this->registerCoreBindings();
         $this->loadValidationMessages();
         $this->bootLog();
         $this->loadMiddleware();
