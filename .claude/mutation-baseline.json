@@ -200,6 +200,13 @@
             "hangs": true
         },
         {
+            "file": "src/Sloop/Validation/MessagePlaceholders.php",
+            "method": "MessagePlaceholders::names",
+            "mutator": "LessThanNegotiation",
+            "diff": "-        while ($at < \\strlen($pattern)) {\n+        while ($at >= \\strlen($pattern)) {",
+            "hangs": true
+        },
+        {
             "file": "src/Sloop/Validation/TimeRule.php",
             "method": "TimeRule::assertTimeOnly",
             "mutator": "DecrementInteger",
