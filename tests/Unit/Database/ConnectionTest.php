@@ -114,6 +114,28 @@ final class ConnectionTest extends TestCase
         return $stmt;
     }
 
+    /**
+     * @param ArrayObject<int, string> $calls
+     */
+    private function persistentPdo(ArrayObject $calls): Stub&PDO
+    {
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('getAttribute')->willReturnCallback(static fn (int $attribute): bool => $attribute === PDO::ATTR_PERSISTENT);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($calls): int {
+            $calls[] = $sql;
+
+            return 0;
+        });
+        $pdo->method('beginTransaction')->willReturnCallback(static function () use ($calls): bool {
+            $calls[] = 'BEGIN';
+
+            return true;
+        });
+
+        return $pdo;
+    }
+
     // -------------------------------------------------------
     // open
     // -------------------------------------------------------
@@ -2004,5 +2026,270 @@ final class ConnectionTest extends TestCase
         $this->assertSame('', $e->sql);
         $this->assertSame('wrap_test', $e->connectionName);
         $this->assertSame($failure, $e->getPrevious());
+    }
+
+    // -------------------------------------------------------
+    // persistent session clearing
+    // -------------------------------------------------------
+
+    public function testBeginClearsAPersistentSessionOnceBeforeItsFirstStatement(): void
+    {
+        /** @var ArrayObject<int, string> $calls */
+        $calls      = new ArrayObject();
+        $connection = new Connection($this->persistentPdo($calls), 'test');
+
+        $connection->begin(IsolationLevel::Serializable);
+        $connection->begin();
+
+        $this->assertSame(
+            ['ROLLBACK AND NO CHAIN NO RELEASE', 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', 'BEGIN', 'BEGIN'],
+            $calls->getArrayCopy(),
+        );
+    }
+
+    public function testBeginDoesNotRunWhenThePersistentSessionCannotBeCleared(): void
+    {
+        $failure            = new \PDOException('rollback broken');
+        $failure->errorInfo = ['HY000', 9999, 'x'];
+
+        $pdo = $this->createMock(PDO::class);
+        $pdo->method('getAttribute')->willReturn(true);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->expects($this->exactly(2))->method('exec')->willThrowException($failure);
+        $pdo->expects($this->never())->method('beginTransaction');
+
+        $connection = new Connection($pdo, 'clear_test');
+
+        // The second call shows the failed clearing is tried again, not taken as done.
+        foreach ([1, 2] as $attempt) {
+            $e = $this->assertThrows(QueryException::class, static fn () => $connection->begin());
+
+            $this->assertSame('ROLLBACK AND NO CHAIN NO RELEASE', $e->sql, 'attempt ' . $attempt);
+        }
+    }
+
+    public function testAFailedBeginWithALevelIsFollowedByARollback(): void
+    {
+        /** @var ArrayObject<int, string> $calls */
+        $calls              = new ArrayObject();
+        $failure            = new \PDOException('begin broken');
+        $failure->errorInfo = ['HY000', 9999, 'x'];
+
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($calls): int {
+            $calls[] = $sql;
+
+            return 0;
+        });
+        $pdo->method('beginTransaction')->willThrowException($failure);
+
+        $e = $this->assertThrows(
+            QueryException::class,
+            static fn () => new Connection($pdo, 'test')->begin(IsolationLevel::ReadUncommitted),
+        );
+
+        $this->assertSame('BEGIN', $e->sql);
+        $this->assertSame(
+            ['SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED', 'ROLLBACK AND NO CHAIN NO RELEASE'],
+            $calls->getArrayCopy(),
+        );
+    }
+
+    public function testAFailedBeginWithoutALevelSendsNoRollback(): void
+    {
+        $failure            = new \PDOException('begin broken');
+        $failure->errorInfo = ['HY000', 9999, 'x'];
+
+        $pdo = $this->createMock(PDO::class);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->expects($this->never())->method('exec');
+        $pdo->method('beginTransaction')->willThrowException($failure);
+
+        $this->assertThrows(QueryException::class, static fn () => new Connection($pdo, 'test')->begin());
+    }
+
+    public function testARollbackThatFailsAfterAFailedBeginLeavesTheBeginFailureToTheCaller(): void
+    {
+        $beginFailure               = new \PDOException('begin broken');
+        $beginFailure->errorInfo    = ['HY000', 9999, 'x'];
+        $rollbackFailure            = new \PDOException('rollback broken');
+        $rollbackFailure->errorInfo = ['HY000', 9998, 'y'];
+
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($rollbackFailure): int {
+            if (str_starts_with($sql, 'ROLLBACK')) {
+                throw $rollbackFailure;
+            }
+
+            return 0;
+        });
+        $pdo->method('beginTransaction')->willThrowException($beginFailure);
+
+        $e = $this->assertThrows(
+            QueryException::class,
+            static fn () => new Connection($pdo, 'test')->begin(IsolationLevel::Serializable),
+        );
+
+        $this->assertSame($beginFailure, $e->getPrevious());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function statementRunners(): array
+    {
+        return ['query()' => ['query'], 'statement()' => ['statement']];
+    }
+
+    #[DataProvider('statementRunners')]
+    public function testAPersistentSessionIsClearedBeforeTheFirstStatement(string $method): void
+    {
+        /** @var ArrayObject<int, string> $calls */
+        $calls     = new ArrayObject();
+        $statement = $this->scriptedSelectStatement();
+        $pdo       = $this->persistentPdo($calls);
+        $pdo->method('prepare')->willReturnCallback(static function (string $sql) use ($calls, $statement): PDOStatement {
+            $calls[] = $sql;
+
+            return $statement;
+        });
+        $connection = new Connection($pdo, 'test');
+
+        $connection->{$method}('SELECT 1');
+        $connection->{$method}('SELECT 2');
+
+        $this->assertSame(['ROLLBACK AND NO CHAIN NO RELEASE', 'SELECT 1', 'SELECT 2'], $calls->getArrayCopy());
+    }
+
+    public function testASessionThatIsNotPersistentIsAskedOnceAndSentNoRollback(): void
+    {
+        $pdo = $this->createMock(PDO::class);
+        $pdo->expects($this->once())->method('getAttribute')->with(PDO::ATTR_PERSISTENT)->willReturn(false);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->expects($this->never())->method('exec');
+        $connection = new Connection($pdo, 'test');
+
+        $connection->begin();
+        $connection->begin();
+    }
+
+    public function testAPersistentSessionInATransactionIsClearedOnlyOnceTheTransactionIsOver(): void
+    {
+        /** @var ArrayObject<int, string> $calls */
+        $calls         = new ArrayObject();
+        $inTransaction = new ArrayObject([true]);
+        $statement     = $this->scriptedSelectStatement();
+        $pdo           = $this->createStub(PDO::class);
+        $pdo->method('getAttribute')->willReturn(true);
+        $pdo->method('inTransaction')->willReturnCallback(static fn (): bool => $inTransaction[0] === true);
+        $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($calls): int {
+            $calls[] = $sql;
+
+            return 0;
+        });
+        $pdo->method('prepare')->willReturn($statement);
+        $connection = new Connection($pdo, 'test');
+
+        $connection->statement('SELECT 1');
+        $this->assertSame([], $calls->getArrayCopy());
+
+        $inTransaction[0] = false;
+        $connection->statement('SELECT 2');
+
+        $this->assertSame(['ROLLBACK AND NO CHAIN NO RELEASE'], $calls->getArrayCopy());
+    }
+
+    /**
+     * @return array<string, array{bool, IsolationLevel, string}>
+     */
+    public static function failedRollbacks(): array
+    {
+        return [
+            'clearing the session' => [true, IsolationLevel::Default, 'failed to clear the session: '],
+            'after a failed BEGIN' => [false, IsolationLevel::Serializable, 'failed to drop the pending isolation level: '],
+        ];
+    }
+
+    #[DataProvider('failedRollbacks')]
+    public function testAFailedRollbackIsLogged(bool $persistent, IsolationLevel $level, string $prefix): void
+    {
+        $failure            = new \PDOException('rollback broken');
+        $failure->errorInfo = ['HY000', 9998, 'y'];
+
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('getAttribute')->willReturn($persistent);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($failure): int {
+            if (str_starts_with($sql, 'ROLLBACK')) {
+                throw $failure;
+            }
+
+            return 0;
+        });
+        $pdo->method('beginTransaction')->willThrowException(new \PDOException('begin broken'));
+        $connection = new Connection($pdo, 'log_test');
+        $handler    = $this->attachLogger($connection);
+
+        $this->assertThrows(QueryException::class, static fn () => $connection->begin($level));
+
+        $records = $handler->getRecords();
+        $this->assertCount(1, $records);
+        $this->assertSame(Level::Error, $records[0]->level);
+        $this->assertSame($prefix . 'rollback broken', $records[0]->message);
+        $this->assertSame(
+            ['sqlstate' => 'HY000', 'driver_code' => 9998, 'connection_name' => 'log_test'],
+            $records[0]->context,
+        );
+    }
+
+    /**
+     * @return array<string, array{bool, list<string>}>
+     */
+    public static function sessionsWhoseDropFails(): array
+    {
+        $set  = 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE';
+        $drop = 'ROLLBACK AND NO CHAIN NO RELEASE';
+
+        return [
+            'persistent'     => [true, [$drop, $set, $drop, $drop]],
+            'not persistent' => [false, [$set, $drop, $drop]],
+        ];
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('sessionsWhoseDropFails')]
+    public function testTheSessionIsClearedAgainAfterTheRollbackOfAFailedBeginFails(bool $persistent, array $expected): void
+    {
+        /** @var ArrayObject<int, string> $calls */
+        $calls              = new ArrayObject();
+        $failure            = new \PDOException('rollback broken');
+        $failure->errorInfo = ['HY000', 9998, 'y'];
+        $statement          = $this->scriptedDmlStatement();
+
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('getAttribute')->willReturn($persistent);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($calls, $failure): int {
+            $calls[] = $sql;
+
+            // Only the ROLLBACK right after the SET TRANSACTION fails, the one that follows the failed BEGIN.
+            if (\array_slice($calls->getArrayCopy(), -2) === ['SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', 'ROLLBACK AND NO CHAIN NO RELEASE']) {
+                throw $failure;
+            }
+
+            return 0;
+        });
+        $pdo->method('beginTransaction')->willThrowException(new \PDOException('begin broken'));
+        $pdo->method('prepare')->willReturn($statement);
+        $connection = new Connection($pdo, 'test');
+
+        $this->assertThrows(QueryException::class, static fn () => $connection->begin(IsolationLevel::Serializable));
+        $connection->statement('UPDATE t SET a = 1');
+
+        $this->assertSame($expected, $calls->getArrayCopy());
     }
 }

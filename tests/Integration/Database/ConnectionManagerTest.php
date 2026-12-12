@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sloop\Tests\Integration\Database;
 
 use PDO;
+use PDOStatement;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use Sloop\Database\Connection;
 use Sloop\Database\ConnectionManager;
@@ -435,6 +437,102 @@ final class ConnectionManagerTest extends IntegrationTestCase
             }
 
             $primary->statement('DROP TABLE IF EXISTS ' . self::READ_ROUTE_TABLE);
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function firstStatements(): array
+    {
+        return ['query()' => ['query'], 'statement()' => ['statement'], 'begin()' => ['begin']];
+    }
+
+    #[DataProvider('firstStatements')]
+    public function testAPersistentSessionDoesNotKeepTheIsolationLevelAnEarlierUseLeftPending(string $first): void
+    {
+        // What a request that ends between SET TRANSACTION and BEGIN leaves behind.
+        $persistent               = self::defaultConfig();
+        $persistent['persistent'] = true;
+
+        $writer = $this->manager(self::defaultConfig())->connection(writable: true);
+        $this->createReadRouteTable($writer);
+
+        try {
+            $writer->begin();
+            $writer->statement('UPDATE ' . self::READ_ROUTE_TABLE . ' SET label = ? WHERE id = 1', ['uncommitted']);
+            $this->extractPdo($this->manager($persistent)->connection())->exec('SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED');
+
+            $connection = $this->manager($persistent)->connection();
+            $select     = 'SELECT label FROM ' . self::READ_ROUTE_TABLE . ' WHERE id = 1';
+
+            if ($first === 'begin') {
+                $connection->begin();
+            } elseif ($first === 'statement') {
+                $this->assertSame(0, $connection->statement('SELECT id FROM ' . self::READ_ROUTE_TABLE . ' WHERE label = ?', ['uncommitted']));
+            }
+
+            $this->assertNotSame('uncommitted', $connection->query($select)->asArray()[0]['label']);
+        } finally {
+            // Left open, the transaction would keep the DROP TABLE below waiting.
+            if (isset($connection) && $connection->inTransaction()) {
+                $connection->rollback();
+            }
+
+            if ($writer->inTransaction()) {
+                $writer->rollback();
+            }
+
+            $writer->statement('DROP TABLE IF EXISTS ' . self::READ_ROUTE_TABLE);
+        }
+    }
+
+    /**
+     * @return array<string, array{bool, int}>
+     */
+    public static function rollbacksByPersistence(): array
+    {
+        return ['persistent' => [true, 1], 'not persistent' => [false, 0]];
+    }
+
+    #[DataProvider('rollbacksByPersistence')]
+    public function testOnlyAPersistentConnectionSendsOneRollbackBeforeItsStatements(bool $persistent, int $expected): void
+    {
+        $config               = self::defaultConfig();
+        $config['persistent'] = $persistent;
+        $connection           = $this->manager($config)->connection();
+        $pdo                  = $this->extractPdo($connection);
+        $rollbacks            = static function () use ($pdo): int {
+            $row = $pdo->query("SHOW SESSION STATUS LIKE 'Com_rollback'");
+            self::assertInstanceOf(PDOStatement::class, $row);
+
+            return (int) $row->fetchColumn(1);
+        };
+        $before               = $rollbacks();
+
+        $connection->query('SELECT 1');
+        $connection->statement('DO 1');
+        $connection->begin();
+        $connection->commit();
+
+        $this->assertSame($expected, $rollbacks() - $before);
+    }
+
+    public function testClearingAPersistentSessionIgnoresACompletionTypeThatChains(): void
+    {
+        $config               = self::defaultConfig();
+        $config['persistent'] = true;
+        $pdo                  = $this->extractPdo($this->manager($config)->connection());
+
+        try {
+            $pdo->exec("SET SESSION completion_type = 'CHAIN'");
+            $connection = $this->manager($config)->connection();
+
+            $connection->query('SELECT 1');
+
+            $this->assertFalse($connection->inTransaction());
+        } finally {
+            $pdo->exec('SET SESSION completion_type = DEFAULT');
         }
     }
 }

@@ -56,6 +56,15 @@ final class Connection
     ];
 
     /**
+     * Drops an isolation level still pending in the session; sent only outside a transaction.
+     *
+     * The chain and release clauses are spelled out because the server's
+     * completion_type setting would otherwise have a ROLLBACK open the next
+     * transaction or close the connection.
+     */
+    private const string DISCARD_SQL = 'ROLLBACK AND NO CHAIN NO RELEASE';
+
+    /**
      * Detected server dialect; populated lazily on first call to dialect().
      *
      * @var Dialect|null
@@ -152,6 +161,23 @@ final class Connection
      * @var bool
      */
     private bool $queryTimeoutResetPending = false;
+
+    /**
+     * Whether the session has been cleared of a pending level before its next statement.
+     *
+     * Also true once a connection turns out not to be persistent, which inherits
+     * nothing, unless the flag below says it left a level pending itself.
+     *
+     * @var bool
+     */
+    private bool $leftoverStateCleared = false;
+
+    /**
+     * Whether a ROLLBACK after a failed BEGIN has ever failed; the clearing then applies without persistence too.
+     *
+     * @var bool
+     */
+    private bool $pendingLevelNotDropped = false;
 
     /**
      * Construct with an already-configured PDO.
@@ -547,13 +573,16 @@ final class Connection
      * @param  CastMode|null            $casts     Conversion preset for this statement alone, or null to use the connection's
      * @return Result                   Fetched rows
      * @throws InvalidArgumentException When the timeout is not positive, or the statement cannot carry one
-     * @throws DatabaseException        When the statement fails
+     * @throws DatabaseException        When the statement fails, or one sent before it: the ROLLBACK that
+     *                                  clears the session, dialect detection, or the SET SESSION for the
+     *                                  query timeout
      * @throws UnexpectedValueException When PDO returns a row or a value outside what the drivers contract to
      *                                  return, when a conversion is asked for and the driver reports no column
      *                                  metadata, or when a value cannot be converted
      */
     public function query(string $sql, array $bindings = [], ?int $timeoutMs = null, ?CastMode $casts = null): Result
     {
+        $this->clearLeftoverSessionState();
         $this->applyQueryTimeoutIfPending();
 
         if ($timeoutMs !== null) {
@@ -879,10 +908,13 @@ final class Connection
      * @param  string                   $sql      SQL statement
      * @param  array<int|string, mixed> $bindings Parameters to bind
      * @return int                      Number of affected rows
-     * @throws DatabaseException        When the statement fails
+     * @throws DatabaseException        When the statement fails, or one sent before it: the ROLLBACK that
+     *                                  clears the session, dialect detection, or the SET SESSION for the
+     *                                  query timeout
      */
     public function statement(string $sql, array $bindings = []): int
     {
+        $this->clearLeftoverSessionState();
         $this->applyQueryTimeoutIfPending();
 
         $startTime = $this->shouldMeasureElapsed() ? microtime(true) : null;
@@ -993,16 +1025,22 @@ final class Connection
      * transaction, so the session returns to the server default after
      * commit/rollback. Nested transactions are not supported.
      *
+     * A level that was sent stays pending in the session until a transaction
+     * takes it, so a BEGIN that fails is followed by a ROLLBACK to drop it.
+     *
      * @param  IsolationLevel    $level Isolation level (Default leaves the server default)
      * @return void
      * @throws LogicException    When another transaction is already active
-     * @throws DatabaseException When the server rejects BEGIN or SET TRANSACTION
+     * @throws DatabaseException When the server rejects BEGIN or SET TRANSACTION, or the
+     *                           ROLLBACK that clears the session before them
      */
     public function begin(IsolationLevel $level = IsolationLevel::Default): void
     {
         if ($this->pdo->inTransaction()) {
             throw new LogicException('Cannot begin a transaction while another is active (nesting is not supported).');
         }
+
+        $this->clearLeftoverSessionState();
 
         $setTransaction = $level->toSqlStatement();
         if ($setTransaction !== '') {
@@ -1012,6 +1050,10 @@ final class Connection
         try {
             $this->pdo->beginTransaction();
         } catch (PDOException $e) {
+            if ($setTransaction !== '') {
+                $this->discardPendingLevel();
+            }
+
             throw ExceptionFactory::fromPDOException($e, $this->connectionName, 'BEGIN');
         }
     }
@@ -1226,7 +1268,7 @@ final class Connection
      * @param  list<mixed>              $chunk      Rows of this chunk, never empty
      * @return int                      Number of rows written
      * @throws InvalidArgumentException When an identifier is malformed, an element is not a row, a row names no column, or a row names different columns than the first of the chunk
-     * @throws DatabaseException        When the statement fails
+     * @throws DatabaseException        When the statement fails, or one statement() sends before it
      */
     private function writeChunk(string $chunkTable, array $chunk): int
     {
@@ -1390,6 +1432,84 @@ final class Connection
     }
 
     /**
+     * Drop a pending level before the next statement: an earlier use of a persistent session left it, or a failed BEGIN.
+     *
+     * A request that ends between SET TRANSACTION and BEGIN, on a fatal error
+     * for one, leaves the isolation level to whatever the session runs next.
+     * A session in a transaction is left alone: persistent handles are shared,
+     * so the transaction may be another Connection's.
+     *
+     * @return void
+     * @throws DatabaseException When the ROLLBACK fails
+     */
+    private function clearLeftoverSessionState(): void
+    {
+        if ($this->leftoverStateCleared) {
+            return;
+        }
+
+        if (!$this->pendingLevelNotDropped && $this->pdo->getAttribute(PDO::ATTR_PERSISTENT) !== true) {
+            $this->leftoverStateCleared = true;
+
+            return;
+        }
+
+        if ($this->pdo->inTransaction()) {
+            return;
+        }
+
+        try {
+            $this->execSimple(self::DISCARD_SQL);
+        } catch (DatabaseException $e) {
+            $this->logSessionFailure('failed to clear the session: ', $e);
+
+            throw $e;
+        }
+
+        $this->leftoverStateCleared = true;
+    }
+
+    /**
+     * Drop the isolation level a failed BEGIN left pending.
+     *
+     * A failure here is logged and not thrown, so that the caller gets the
+     * BEGIN failure that led to it. This Connection then clears the session
+     * again before its next statement; another Connection that has already cleared
+     * a shared persistent session does not.
+     *
+     * @return void
+     */
+    private function discardPendingLevel(): void
+    {
+        try {
+            $this->execSimple(self::DISCARD_SQL);
+        } catch (DatabaseException $e) {
+            $this->logSessionFailure('failed to drop the pending isolation level: ', $e);
+            $this->leftoverStateCleared   = false;
+            $this->pendingLevelNotDropped = true;
+        }
+    }
+
+    /**
+     * Log a failure to put the session into the expected state.
+     *
+     * @param  string            $prefix What could not be done, ending in a separator
+     * @param  DatabaseException $e      Failure from the server
+     * @return void
+     */
+    private function logSessionFailure(string $prefix, DatabaseException $e): void
+    {
+        $this->logger?->error(
+            $prefix . $e->getMessage(),
+            [
+                'sqlstate'        => $e->sqlState,
+                'driver_code'     => $e->driverCode,
+                'connection_name' => $this->connectionName,
+            ],
+        );
+    }
+
+    /**
      * Issue the configured per-session query timeout to the server on the first call.
      *
      * The timeout statement differs between server flavors (MySQL uses
@@ -1424,14 +1544,7 @@ final class Connection
             $this->execSimple($sql);
             $this->queryTimeoutApplied = true;
         } catch (DatabaseException $e) {
-            $this->logger?->error(
-                'failed to apply query timeout: ' . $e->getMessage(),
-                [
-                    'sqlstate'        => $e->sqlState,
-                    'driver_code'     => $e->driverCode,
-                    'connection_name' => $this->connectionName,
-                ],
-            );
+            $this->logSessionFailure('failed to apply query timeout: ', $e);
 
             throw $e;
         }
