@@ -11,8 +11,10 @@ use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PDO;
 use Pdo\Sqlite;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sloop\Database\Connection;
+use Sloop\Database\Exception\DatabaseException;
 use Sloop\Database\LoggingOptions;
 use Sloop\Database\Query\Delete;
 use Sloop\Database\Query\Expression;
@@ -426,7 +428,7 @@ final class SelectGroupTest extends TestCase
         );
     }
 
-    public function testCountOfAGroupedStatementDropsItsSortAndRowWindow(): void
+    public function testCountOfAGroupedStatementKeepsItsSortAndDropsItsRowWindow(): void
     {
         $handler = $this->attachLogger();
 
@@ -440,9 +442,147 @@ final class SelectGroupTest extends TestCase
 
         $this->assertSame(2, $count);
         $this->assertSame(
-            'SELECT COUNT(*) FROM (SELECT `status` FROM `orders` GROUP BY `status`) AS `sloop_groups`',
+            'SELECT COUNT(*) FROM (SELECT `status` FROM `orders` GROUP BY `status` ORDER BY `status` ASC)'
+                . ' AS `sloop_groups`',
             $this->loggedSql($handler),
         );
+    }
+
+    public function testCountOfAGroupedStatementFailsWhereReadingItsRowsFails(): void
+    {
+        // The sort stays inside, so a sort the statement cannot carry stops the
+        // count the way it stops execute() instead of being counted past.
+        $select = $this->connection->select('status')->from('orders')->groupBy('status')->orderBy('missing');
+
+        $read  = $this->assertThrows(DatabaseException::class, static fn () => $select->execute());
+        $count = $this->assertThrows(DatabaseException::class, static fn () => $select->count());
+
+        $this->assertSame($read->getMessage(), $count->getMessage());
+    }
+
+    public function testCountOfAStatementThatOnlyAggregatesIsTheOneRowItReturns(): void
+    {
+        $handler = $this->attachLogger();
+        $select  = $this->connection->select(Expression::count())->from('orders')->where('status', 'paid');
+
+        $this->assertSame(\count($select->get()), $select->count());
+        $this->assertSame(1, $select->count());
+        $this->assertSame(
+            'SELECT COUNT(*) FROM (SELECT COUNT(*) FROM `orders` WHERE `status` = ?) AS `sloop_groups`',
+            $this->loggedSql($handler),
+        );
+    }
+
+    public function testCountOfAStatementThatOnlyAggregatesIsOneWhenNothingMatches(): void
+    {
+        $select = $this->connection->select(Expression::max('id'))->from('orders')->where('status', 'gone');
+
+        $this->assertSame(1, $select->count());
+    }
+
+    public function testCountOfAnAggregateSelectedUnderANameIsOne(): void
+    {
+        $select = $this->connection->select([Expression::sum('id'), 'total'])->from('orders');
+
+        $this->assertSame(1, $select->count());
+    }
+
+    /**
+     * @return array<string, array{Expression}>
+     */
+    public static function rawColumnProvider(): array
+    {
+        return [
+            'an aggregate'     => [Expression::of('MAX(`id`)')],
+            'not an aggregate' => [Expression::of('`id` + 1')],
+        ];
+    }
+
+    #[DataProvider('rawColumnProvider')]
+    public function testCountOfAStatementSelectingAnExpressionCountsTheRowsItReturns(Expression $column): void
+    {
+        // What an expression does is not read, so the statement is counted as
+        // it would run: an aggregate folds the rows into one, and anything else
+        // leaves one per match.
+        $select = $this->connection->select($column)->from('orders');
+
+        $this->assertSame(\count($select->get()), $select->count());
+    }
+
+    public function testCountOfAStatementSelectingRawSqlCountsTheRowsItReturns(): void
+    {
+        $select = $this->connection->select()->from('orders')->selectRaw('MAX(`id`) AS m');
+
+        $this->assertSame(1, $select->count());
+    }
+
+    public function testCountOfAStatementThatOnlyAggregatesKeepsItsSortInside(): void
+    {
+        $handler = $this->attachLogger();
+
+        $this->connection->select(Expression::count())->from('orders')->orderBy('id')->limit(1)->count();
+
+        $this->assertSame(
+            'SELECT COUNT(*) FROM (SELECT COUNT(*) FROM `orders` ORDER BY `id` ASC) AS `sloop_groups`',
+            $this->loggedSql($handler),
+        );
+    }
+
+    public function testCountOfAStatementSelectingColumnsOrAWindowCallCountsTheRowsDirectly(): void
+    {
+        $handler = $this->attachLogger();
+
+        $count = $this->connection
+            ->select('id', ['status', 'state'], [Expression::rank()->over()->orderBy('id'), 'position'])
+            ->from('orders')
+            ->count();
+
+        $this->assertSame(3, $count);
+        $this->assertSame('SELECT COUNT(*) FROM `orders`', $this->loggedSql($handler));
+    }
+
+    public function testExistsOfAStatementThatOnlyAggregatesIsTrueWhenNothingMatches(): void
+    {
+        $handler = $this->attachLogger();
+        $select  = $this->connection->select(Expression::count())->from('orders')->where('status', 'gone');
+
+        $this->assertTrue($select->exists());
+        $this->assertSame(
+            'SELECT 1 FROM (SELECT COUNT(*) FROM `orders` WHERE `status` = ? LIMIT 1) AS `sloop_groups` LIMIT 1',
+            $this->loggedSql($handler),
+        );
+        $this->assertFalse($select->doesntExist());
+    }
+
+    public function testExistsOfAStatementSelectingColumnsAsksWhetherARowMatches(): void
+    {
+        $handler = $this->attachLogger();
+
+        $this->assertFalse($this->connection->select('id')->from('orders')->where('status', 'gone')->exists());
+        $this->assertSame('SELECT 1 FROM `orders` WHERE `status` = ? LIMIT 1', $this->loggedSql($handler));
+    }
+
+    public function testExistsOfAGroupedStatementIsReadDirectly(): void
+    {
+        // The aggregate beside the GROUP BY would make the statement one that
+        // folds its rows if grouping were not told apart first.
+        $handler = $this->attachLogger();
+        $select  = $this->connection->select('status', [Expression::count(), 'n'])->from('orders')->groupBy('status');
+
+        $this->assertTrue($select->exists());
+        $this->assertSame('SELECT 1 FROM `orders` GROUP BY `status` LIMIT 1', $this->loggedSql($handler));
+    }
+
+    public function testTheOtherShortcutsReadAStatementThatOnlyAggregatesDirectly(): void
+    {
+        // Only count() and exists() read such a statement as a table; first()
+        // keeps writing it as it is.
+        $handler = $this->attachLogger();
+
+        $row = $this->connection->select([Expression::max('id'), 'top'])->from('orders')->first();
+
+        $this->assertSame(['top' => 3], $row);
+        $this->assertSame('SELECT MAX(`id`) AS `top` FROM `orders` LIMIT 1', $this->loggedSql($handler));
     }
 
     public function testCountOfAGroupedStatementKeepsItsConditionsAndHavingInside(): void

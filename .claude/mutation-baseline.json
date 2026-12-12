@@ -133,6 +133,34 @@
             "hangs": true
         },
         {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAnd",
+            "diff": "-        if ($overFolds && $this->mayFoldRows()) {\n+        if ($overFolds || $this->mayFoldRows()) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAndAllSubExprNegation",
+            "diff": "-        if ($overFolds && $this->mayFoldRows()) {\n+        if (!$overFolds && !$this->mayFoldRows()) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAndNegation",
+            "diff": "-        if ($overFolds && $this->mayFoldRows()) {\n+        if (!($overFolds && $this->mayFoldRows())) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAndSingleSubExprNegation",
+            "diff": "-        if ($overFolds && $this->mayFoldRows()) {\n+        if (!$overFolds && $this->mayFoldRows()) {",
+            "hangs": true
+        },
+        {
             "file": "src/Sloop/Database/Replica/ApcuDeadReplicaCache.php",
             "method": "ApcuDeadReplicaCache::isAvailable",
             "mutator": "LogicalAnd",

@@ -1179,6 +1179,7 @@ final class Select extends BuilderWhere
      * @param  WherePart|null                                                                        $alsoWhere  Condition to require alongside the builder's own, or null for none
      * @param  Order|null                                                                            $thenBy     Sort term to add after the builder's own, or null for none
      * @param  bool                                                                                  $overGroups Whether a statement that groups its rows is read as a table of its own
+     * @param  bool                                                                                  $overFolds  Whether a statement whose select list may fold its rows into one is read as a table of its own
      * @return CompiledSql
      * @throws LogicException                                                                        When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
      * @throws InvalidArgumentException                                                              When an identifier is malformed
@@ -1190,6 +1191,7 @@ final class Select extends BuilderWhere
         ?WherePart $alsoWhere = null,
         ?Order $thenBy = null,
         bool $overGroups = false,
+        bool $overFolds = false,
     ): CompiledSql {
         // Held rather than read again at the end: the guards below are methods,
         // and calling one declared on this class rather than inherited loses
@@ -1214,6 +1216,15 @@ final class Select extends BuilderWhere
 
         if ($overGroups && $this->groupsRows()) {
             return $this->compileOverGroups($columns, $limit, $offset, $alsoWhere, $thenBy);
+        }
+
+        // The outer statement cuts at this limit, so cutting the inner one at
+        // the same count leaves the answer as it is, and a lock written on the
+        // inner one then stops where the shortcut's own limit stops it. That
+        // holds because the only callers, count() and exists(), pass no offset,
+        // extra condition or extra sort for the outer statement.
+        if ($overFolds && $this->mayFoldRows()) {
+            return $this->compileOverGroups($columns, $limit, $offset, $alsoWhere, $thenBy, $limit);
         }
 
         $conditions = $alsoWhere === null ? $this->conditions : [
@@ -1354,23 +1365,34 @@ final class Select extends BuilderWhere
     }
 
     /**
-     * Write a statement reading the rows of this grouped one as a table of its own.
+     * Write a statement reading the rows of this one as a table of its own.
      *
-     * A call written beside a GROUP BY is taken once per group, and a cursor
-     * written as a condition is read before the rows are grouped, so neither
-     * can be put on the grouped statement itself. Reading its rows from outside
-     * gives each shortcut the rows execute() returns, one per group.
+     * Used for a grouped statement, and, by count() and exists() only, for one
+     * whose select list may fold its rows into one; the name and the alias
+     * come from the first of these. A call written beside a GROUP BY is taken
+     * once per group, and a cursor written as a condition is read before the
+     * rows are grouped, so neither can be put on a grouped statement itself. A
+     * select list that folds the rows cannot be replaced either: the rows
+     * would stop folding, and the shortcut would read one row per match where
+     * execute() returns one. Reading the rows from outside gives each shortcut
+     * the rows execute() returns. Because they are read as a table, the
+     * statement has to return each column under a name of its own, or both
+     * servers refuse it.
      *
-     * The sort and the row window are left out of the inner statement, as
-     * count() leaves them out of a statement it counts directly. The lock stays
-     * inside: both servers hold the rows the inner statement reads, and neither
-     * holds anything for a lock written on the outer one.
+     * The sort stays inside, so a sort the statement cannot carry fails the
+     * shortcut the way it fails execute() instead of being read past. The row
+     * window the builder holds is left out, as count() leaves it out of a
+     * statement it counts directly; a limit for the inner statement is given
+     * separately. The lock stays inside as well: both servers hold the rows the
+     * inner statement reads, and neither holds anything for a lock written on
+     * the outer one.
      *
-     * @param  array<array-key, string|Expression|SelectedColumn|WindowExpression|FunctionCall>|null $columns   Columns to read from the grouped rows, or null for every one of them
-     * @param  int|null                                                                              $limit     Most rows to read, or null for all of them
-     * @param  int|null                                                                              $offset    Rows to skip first, or null to start at the top
-     * @param  WherePart|null                                                                        $alsoWhere Condition on the grouped rows, or null for none
-     * @param  Order|null                                                                            $thenBy    Sort term for the grouped rows, or null for none
+     * @param  array<array-key, string|Expression|SelectedColumn|WindowExpression|FunctionCall>|null $columns     Columns to read from the rows the statement returns, or null for every one of them
+     * @param  int|null                                                                              $limit       Most rows to read, or null for all of them
+     * @param  int|null                                                                              $offset      Rows to skip first, or null to start at the top
+     * @param  WherePart|null                                                                        $alsoWhere   Condition on the rows the statement returns, or null for none
+     * @param  Order|null                                                                            $thenBy      Sort term for the rows the statement returns, or null for none
+     * @param  int|null                                                                              $limitInside Most rows the inner statement returns, or null for all of them
      * @return CompiledSql
      * @throws LogicException                                                                        When a statement named in a WITH clause carries one of its own, an offset has no limit, a window's RANGE frame has an offset without exactly one sort term, or a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own
      * @throws InvalidArgumentException                                                              When an identifier is malformed
@@ -1381,14 +1403,14 @@ final class Select extends BuilderWhere
         ?int $offset,
         ?WherePart $alsoWhere,
         ?Order $thenBy,
+        ?int $limitInside = null,
     ): CompiledSql {
         // The WITH clause is written once, on the outer statement. A name it
         // introduces is in reach of the grouped statement from there, and left
         // on the inner one as well the clause and its values would be written
         // twice.
         $grouped               = clone $this;
-        $grouped->orders       = [];
-        $grouped->limit        = null;
+        $grouped->limit        = $limitInside;
         $grouped->offset       = null;
         $grouped->commonTables = [];
 
@@ -1600,6 +1622,7 @@ final class Select extends BuilderWhere
      * @param  WherePart|null                                                                        $alsoWhere  Condition to require alongside the builder's own, or null for none
      * @param  Order|null                                                                            $thenBy     Sort term to add after the builder's own, or null for none
      * @param  bool                                                                                  $overGroups Whether a statement that groups its rows is read as a table of its own
+     * @param  bool                                                                                  $overFolds  Whether a statement whose select list may fold its rows into one is read as a table of its own
      * @return Result                                                                                Rows the statement read
      * @throws LogicException                                                                        When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
      * @throws InvalidArgumentException                                                              When an identifier is malformed
@@ -1615,8 +1638,9 @@ final class Select extends BuilderWhere
         ?WherePart $alsoWhere = null,
         ?Order $thenBy = null,
         bool $overGroups = false,
+        bool $overFolds = false,
     ): Result {
-        $compiled = $this->compileReading($columns, $limit, $offset, $alsoWhere, $thenBy, $overGroups);
+        $compiled = $this->compileReading($columns, $limit, $offset, $alsoWhere, $thenBy, $overGroups, $overFolds);
 
         return $this->route->connection()->query($compiled->sql, $compiled->bindings, $this->timeoutMs, $this->castMode);
     }
@@ -1724,9 +1748,16 @@ final class Select extends BuilderWhere
      *
      * A statement that groups its rows is read as a table of its own, so what
      * comes back is the number of groups: the rows execute() would return,
-     * with the sort and the row window dropped for the reason above. Written
-     * beside the GROUP BY, COUNT(*) would be taken once per group, and the
-     * first of those counts would be read as the whole.
+     * with the row window dropped for the reason above. Written beside the
+     * GROUP BY, COUNT(*) would be taken once per group, and the first of those
+     * counts would be read as the whole.
+     *
+     * A statement whose select list may fold its rows into one is read the
+     * same way, so a statement selecting only aggregates counts as the single
+     * row it returns, even when nothing matches. Which statements those are is
+     * told by mayFoldRows(). Read as a table, such a statement has to return
+     * each column under a name of its own: two columns under one name are
+     * refused by both servers here, though execute() returns them.
      *
      * A NOWAIT lock is refused rather than counted; requireCountableLock()
      * says why. The other locks are left alone: a plain FOR UPDATE waits and
@@ -1744,7 +1775,7 @@ final class Select extends BuilderWhere
     {
         $this->requireCountableLock('count');
 
-        $row = $this->runReading([Expression::of('COUNT(*)')], null, null, overGroups: true)->first();
+        $row = $this->runReading([Expression::of('COUNT(*)')], null, null, overGroups: true, overFolds: true)->first();
 
         $count = array_values($row ?? [])[0] ?? null;
 
@@ -1770,7 +1801,14 @@ final class Select extends BuilderWhere
      * rather than whether one exists: a match another session holds is passed
      * over, so a row that is present reads as absent while it is held.
      *
-     * @return bool                        True when at least one row matched
+     * A statement whose select list may fold its rows into one, as
+     * mayFoldRows() tells, is asked whether it returns a row rather than
+     * whether a row matches, by reading it as a table of its own: one
+     * selecting only aggregates returns its single row even when nothing
+     * matches, so this answers true for it. As with count(), such a statement
+     * returning two columns under one name is refused by both servers.
+     *
+     * @return bool                        True when at least one row matched, or when a statement that may fold its rows returns one
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
      * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
@@ -1780,15 +1818,18 @@ final class Select extends BuilderWhere
      */
     public function exists(): bool
     {
-        return !$this->runReading([Expression::of('1')], 1, null)->isEmpty();
+        return !$this->runReading([Expression::of('1')], 1, null, overFolds: true)->isEmpty();
     }
 
     /**
      * Tell whether this statement matches no row.
      *
-     * The negation of exists(), including its reading under SKIP LOCKED.
+     * The negation of exists(), including its reading under SKIP LOCKED and
+     * of a statement that may fold its rows into one: one selecting only
+     * aggregates returns its single row, so this answers false for it even
+     * when nothing matches.
      *
-     * @return bool                        True when nothing matched
+     * @return bool                        True when nothing matched, unless the statement may fold its rows and so returns one
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
      * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
      * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
@@ -2018,7 +2059,8 @@ final class Select extends BuilderWhere
      * works out.
      *
      * For a statement that groups its rows, the page holds groups and the
-     * total counts them, as count() describes.
+     * total counts them, as count() describes. A statement whose select list
+     * may fold its rows into one is counted the way count() counts it too.
      *
      * @param  int                         $perPage Most rows the page carries
      * @param  int                         $page    1-based number of the page to read
@@ -2423,6 +2465,39 @@ final class Select extends BuilderWhere
                 . $this->openHavingGroups . ' more time' . ($this->openHavingGroups === 1 ? '' : 's') . '.',
             );
         }
+    }
+
+    /**
+     * Tell whether this statement's select list may fold its rows into one.
+     *
+     * An aggregate written on its own, or under a name, folds every row the
+     * conditions match into one, and returns that row even when nothing
+     * matches. What an Expression or selectRaw() writes is not read, so one of
+     * those counts as well: whatever it does, reading the statement as a table
+     * of its own returns what execute() returns. Column names, window calls and
+     * statements in the select list leave one row per match, so a statement
+     * holding only those does not count.
+     *
+     * A grouped statement is groupsRows()' to answer for, so it does not count
+     * here.
+     *
+     * @return bool True when the select list holds an aggregate or an expression and nothing groups the rows
+     */
+    private function mayFoldRows(): bool
+    {
+        if ($this->groupsRows()) {
+            return false;
+        }
+
+        foreach ($this->columns as $column) {
+            $selected = $column instanceof SelectedColumn ? $column->source : $column;
+
+            if ($selected instanceof FunctionCall || $selected instanceof Expression) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
