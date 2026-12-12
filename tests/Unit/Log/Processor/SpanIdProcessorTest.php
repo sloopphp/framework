@@ -29,15 +29,14 @@ final class SpanIdProcessorTest extends TestCase
 
     public function testInjectsSpanIdIntoExtra(): void
     {
-        $context         = new TraceContext();
-        $context->spanId = 'b7ad6b7169203331';
+        $context = new TraceContext();
 
         $processor = new SpanIdProcessor($context);
         $record    = $this->createRecord();
 
         $processed = $processor($record);
 
-        $this->assertSame('b7ad6b7169203331', $processed->extra['span_id']);
+        $this->assertSame($context->spanId, $processed->extra['span_id']);
     }
 
     public function testPreservesExistingExtraValues(): void
@@ -57,13 +56,15 @@ final class SpanIdProcessorTest extends TestCase
         $context   = new TraceContext();
         $processor = new SpanIdProcessor($context);
 
-        $context->spanId = '1111111111111111';
-        $first           = $processor($this->createRecord());
+        $firstSpanId = $context->spanId;
+        $first       = $processor($this->createRecord());
 
-        $context->spanId = '2222222222222222';
-        $second          = $processor($this->createRecord());
+        $context->startSpan();
+        $secondSpanId = $context->spanId;
+        $second       = $processor($this->createRecord());
 
-        $this->assertSame('1111111111111111', $first->extra['span_id']);
-        $this->assertSame('2222222222222222', $second->extra['span_id']);
+        $this->assertNotSame($firstSpanId, $secondSpanId);
+        $this->assertSame($firstSpanId, $first->extra['span_id']);
+        $this->assertSame($secondSpanId, $second->extra['span_id']);
     }
 }

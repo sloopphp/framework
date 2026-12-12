@@ -79,6 +79,24 @@ final class TracingMiddlewareTest extends TestCase
         $this->assertSame($originalId, $context->traceId);
     }
 
+    public function testAParentSetBeforeTheMiddlewareIsKeptWhenNoHeaderArrives(): void
+    {
+        // An application middleware takes the parent from a non-W3C upstream first.
+        $context = new TraceContext();
+        $context->setParent('cccccccccccccccccccccccccccccccc', 'b7ad6b7169203331');
+        $spanId     = $context->spanId;
+        $middleware = new TracingMiddleware($context);
+
+        $response = $middleware->process($this->createRequest(), $this->createHandler());
+
+        $this->assertSame('cccccccccccccccccccccccccccccccc', $context->traceId);
+        $this->assertNotSame($spanId, $context->spanId);
+        $this->assertSame(
+            '00-cccccccccccccccccccccccccccccccc-' . $context->spanId . '-01',
+            $response->getHeaderLine('traceparent'),
+        );
+    }
+
     public function testMalformedHeaderFallsBackToGeneratedTraceId(): void
     {
         $context    = new TraceContext();

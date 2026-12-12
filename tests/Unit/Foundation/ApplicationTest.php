@@ -1133,8 +1133,7 @@ final class ApplicationTest extends TestCase
         $context = $app->container->get(TraceContext::class);
         $this->assertInstanceOf(TraceContext::class, $context);
 
-        $context->traceId = '0af7651916cd43dd8448eb211c80319c';
-        $context->spanId  = 'b7ad6b7169203331';
+        $context->setParent('0af7651916cd43dd8448eb211c80319c', 'b7ad6b7169203331');
         $context->set('user_id', 42);
 
         $handler = new TestHandler();
@@ -1143,7 +1142,7 @@ final class ApplicationTest extends TestCase
 
         $record = $handler->getRecords()[0];
         $this->assertSame('0af7651916cd43dd8448eb211c80319c', $record->extra['trace_id']);
-        $this->assertSame('b7ad6b7169203331', $record->extra['span_id']);
+        $this->assertSame($context->spanId, $record->extra['span_id']);
         $this->assertSame(42, $record->extra['user_id']);
         $this->assertArrayHasKey('elapsed_ms', $record->extra);
     }
