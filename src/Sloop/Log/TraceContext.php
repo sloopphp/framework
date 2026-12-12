@@ -18,34 +18,55 @@ use Sloop\Support\Str;
  * etc.). Applications set those through the `set()` method from their own
  * middleware or controllers.
  *
+ * The identifiers change only through `setParent()` and `startSpan()`, named
+ * after OpenTelemetry's span builder: a middleware hands over the parent it
+ * received from an upstream service, then starts the span of this request.
+ * TracingMiddleware does both for the W3C `traceparent` header.
+ *
  * Lifecycle: this object is scoped to a single HTTP request. In the
  * standard PHP-FPM / one-process-per-request model this is automatic —
- * the process exits after the response is sent, so no cross-request state
- * can leak. In long-lived workers (queue consumers, RoadRunner, Swoole,
- * etc.) the container binding is reused across jobs, and it is the
- * caller's responsibility to obtain a fresh `TraceContext` for each unit
- * of work — typically by rebinding the container entry at the start of
- * every job. Not doing so will cause the previous job's trace-id and
- * `$extra` bag to be injected into subsequent log records.
+ * the application and this object are built again for every request, so no
+ * cross-request state can leak. An application that serves several requests
+ * keeps the same object, and the identifiers, start time and `$extra` bag
+ * carry over from one request to the next; nothing in the framework renews
+ * them, as long-lived workers are not supported yet. The container binding
+ * cannot be swapped for a fresh one either: the log processors hold the
+ * instance created at startup.
  */
 final class TraceContext
 {
     /**
-     * W3C trace-id (32 hex characters).
-     *
-     * Overridable from middleware via direct assignment to propagate the
-     * upstream trace-id received through the `traceparent` header.
+     * Pattern of a W3C trace-id: 32 lowercase hex characters and nothing else.
      *
      * @var string
      */
-    public string $traceId;
+    private const string TRACE_ID_PATTERN = '/\A[0-9a-f]{32}\z/';
 
     /**
-     * W3C span-id (16 hex characters).
+     * Pattern of a W3C span-id: 16 lowercase hex characters and nothing else.
      *
      * @var string
      */
-    public string $spanId;
+    private const string SPAN_ID_PATTERN = '/\A[0-9a-f]{16}\z/';
+
+    /**
+     * W3C trace-id (32 lowercase hex characters).
+     *
+     * Taken from the upstream service through `setParent()`; otherwise the
+     * one generated at construction.
+     *
+     * @var string
+     */
+    public private(set) string $traceId;
+
+    /**
+     * W3C span-id of this request (16 lowercase hex characters).
+     *
+     * Generated at construction and again by every `startSpan()`.
+     *
+     * @var string
+     */
+    public private(set) string $spanId;
 
     /**
      * Request start timestamp in seconds (microsecond precision).
@@ -64,9 +85,8 @@ final class TraceContext
     /**
      * Create a new trace context.
      *
-     * Generates an initial trace-id and span-id. The TracingMiddleware
-     * overrides these via direct property assignment when a W3C traceparent
-     * header is present in the incoming request.
+     * Generates an initial trace-id and span-id, which stay until a parent
+     * is set or a span is started.
      *
      * @return void
      */
@@ -75,6 +95,52 @@ final class TraceContext
         $this->traceId   = Str::randomHex(32);
         $this->spanId    = Str::randomHex(16);
         $this->startedAt = microtime(true);
+    }
+
+    /**
+     * Set the parent this request continues: the trace and span of the upstream service that sent it.
+     *
+     * OpenTelemetry's remote parent. The trace-id is taken over; the span-id
+     * of the parent is only checked, as this request starts a span of its
+     * own (`startSpan()`). An identifier that is not a valid W3C one is not
+     * taken and nothing changes, without an exception, as OpenTelemetry's
+     * propagators do with a value they cannot read.
+     *
+     * @param  string $traceId W3C trace-id of the upstream trace: 32 lowercase hex characters, not all zero
+     * @param  string $spanId  W3C span-id of the upstream span: 16 lowercase hex characters, not all zero
+     * @return bool   True when both identifiers are valid and the trace-id is taken, false when nothing changed
+     */
+    public function setParent(string $traceId, string $spanId): bool
+    {
+        if (!self::isValidId($traceId, self::TRACE_ID_PATTERN) || !self::isValidId($spanId, self::SPAN_ID_PATTERN)) {
+            return false;
+        }
+
+        $this->traceId = $traceId;
+
+        return true;
+    }
+
+    /**
+     * Start the span of this request: a new span-id within the current trace.
+     *
+     * @return void
+     */
+    public function startSpan(): void
+    {
+        $this->spanId = Str::randomHex(16);
+    }
+
+    /**
+     * Whether an identifier matches its W3C pattern and is not all zero.
+     *
+     * @param  string $id      Identifier to check
+     * @param  string $pattern Pattern of the identifier's form
+     * @return bool
+     */
+    private static function isValidId(string $id, string $pattern): bool
+    {
+        return preg_match($pattern, $id) === 1 && trim($id, '0') !== '';
     }
 
     /**

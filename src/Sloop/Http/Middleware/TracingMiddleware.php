@@ -9,16 +9,17 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Sloop\Log\TraceContext;
-use Sloop\Support\Str;
 
 /**
  * W3C Trace Context middleware.
  *
- * Parses the incoming `traceparent` header and updates the shared
- * TraceContext so that downstream log records carry the upstream trace-id.
- * Generates a fresh trace-id if the header is missing or invalid.
- * Always assigns a new span-id for this request and propagates both
- * identifiers back to the client via the response `traceparent` header.
+ * Parses the incoming `traceparent` header and sets it as the parent of the
+ * shared TraceContext so that downstream log records carry the upstream
+ * trace-id. When the header is missing or invalid the context keeps the
+ * trace-id it already has: the one generated with it, or one a middleware
+ * before this one set. Always starts a new span for this request and
+ * propagates both identifiers back to the client via the response
+ * `traceparent` header.
  *
  * The `tracestate` header is passed through unchanged when present so that
  * vendor-specific metadata reaches downstream services.
@@ -69,14 +70,15 @@ final readonly class TracingMiddleware implements MiddlewareInterface
      */
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $incomingTraceId = $this->extractTraceId($request->getHeaderLine('traceparent'));
+        $parent = $this->extractParent($request->getHeaderLine('traceparent'));
 
-        if ($incomingTraceId !== null) {
-            $this->context->traceId = $incomingTraceId;
+        // An all-zero trace-id or parent-id is refused by setParent(), which leaves the context as it was.
+        if ($parent !== null) {
+            $this->context->setParent($parent[0], $parent[1]);
         }
 
-        // Always assign a fresh span-id for this request span.
-        $this->context->spanId = Str::randomHex(16);
+        // Always start a span of this request, under the parent when one was taken.
+        $this->context->startSpan();
 
         $response = $handler->handle($request);
 
@@ -94,16 +96,16 @@ final readonly class TracingMiddleware implements MiddlewareInterface
     }
 
     /**
-     * Extract a valid trace-id from the traceparent header value.
+     * Extract the trace-id and parent-id from the traceparent header value.
      *
-     * Returns null when the header is missing, malformed, uses the
-     * unsupported `ff` version, or contains an all-zero trace-id or
-     * parent-id (spec-invalid).
+     * Returns null when the header is missing, malformed, or uses the
+     * unsupported `ff` version. An all-zero trace-id or parent-id is
+     * returned as read; TraceContext::setParent() refuses it.
      *
-     * @param  string      $header Raw traceparent header value (may be empty)
-     * @return string|null Validated 32-char hex trace-id, or null if invalid
+     * @param  string                     $header Raw traceparent header value (may be empty)
+     * @return array{string, string}|null The trace-id and the parent-id, or null if the header cannot be read
      */
-    private function extractTraceId(string $header): ?string
+    private function extractParent(string $header): ?array
     {
         if ($header === '') {
             return null;
@@ -119,14 +121,6 @@ final readonly class TracingMiddleware implements MiddlewareInterface
             return null;
         }
 
-        if ($traceId === str_repeat('0', 32)) {
-            return null;
-        }
-
-        if ($parentId === str_repeat('0', 16)) {
-            return null;
-        }
-
-        return $traceId;
+        return [$traceId, $parentId];
     }
 }

@@ -497,10 +497,10 @@
                 // with an empty pipeline, which delegates straight to the same
                 // final handler and returns the same response.
                 "Sloop\\Foundation\\Application::dispatchRoute::291",
-                // TracingMiddleware::extractTraceId returns null for an empty
+                // TracingMiddleware::extractParent returns null for an empty
                 // header. The fall-through runs the traceparent regex against
                 // '', which cannot match, and returns null on the next line.
-                "Sloop\\Http\\Middleware\\TracingMiddleware::extractTraceId::109",
+                "Sloop\\Http\\Middleware\\TracingMiddleware::extractParent::111",
                 // LogManager::resolveChannelProcessors returns early when the
                 // channel declares no processor names. Falling through iterates
                 // an empty name list and returns the same empty array.
