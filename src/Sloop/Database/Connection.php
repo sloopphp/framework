@@ -163,14 +163,21 @@ final class Connection
     private bool $queryTimeoutResetPending = false;
 
     /**
-     * Whether a persistent session has been cleared of what an earlier use of it left pending.
+     * Whether the session has been cleared of a pending level before its next statement.
      *
-     * Also true once a connection turns out not to be persistent, which has
-     * nothing to inherit.
+     * Also true once a connection turns out not to be persistent, which inherits
+     * nothing, unless the flag below says it left a level pending itself.
      *
      * @var bool
      */
     private bool $leftoverStateCleared = false;
+
+    /**
+     * Whether a ROLLBACK after a failed BEGIN has ever failed; the clearing then applies without persistence too.
+     *
+     * @var bool
+     */
+    private bool $pendingLevelNotDropped = false;
 
     /**
      * Construct with an already-configured PDO.
@@ -566,8 +573,9 @@ final class Connection
      * @param  CastMode|null            $casts     Conversion preset for this statement alone, or null to use the connection's
      * @return Result                   Fetched rows
      * @throws InvalidArgumentException When the timeout is not positive, or the statement cannot carry one
-     * @throws DatabaseException        When the statement fails, or the ROLLBACK that clears a persistent
-     *                                  session before it
+     * @throws DatabaseException        When the statement fails, or one sent before it: the ROLLBACK that
+     *                                  clears the session, dialect detection, or the SET SESSION for the
+     *                                  query timeout
      * @throws UnexpectedValueException When PDO returns a row or a value outside what the drivers contract to
      *                                  return, when a conversion is asked for and the driver reports no column
      *                                  metadata, or when a value cannot be converted
@@ -900,8 +908,9 @@ final class Connection
      * @param  string                   $sql      SQL statement
      * @param  array<int|string, mixed> $bindings Parameters to bind
      * @return int                      Number of affected rows
-     * @throws DatabaseException        When the statement fails, or the ROLLBACK that clears a persistent
-     *                                  session before it
+     * @throws DatabaseException        When the statement fails, or one sent before it: the ROLLBACK that
+     *                                  clears the session, dialect detection, or the SET SESSION for the
+     *                                  query timeout
      */
     public function statement(string $sql, array $bindings = []): int
     {
@@ -1259,7 +1268,7 @@ final class Connection
      * @param  list<mixed>              $chunk      Rows of this chunk, never empty
      * @return int                      Number of rows written
      * @throws InvalidArgumentException When an identifier is malformed, an element is not a row, a row names no column, or a row names different columns than the first of the chunk
-     * @throws DatabaseException        When the statement fails
+     * @throws DatabaseException        When the statement fails, or one statement() sends before it
      */
     private function writeChunk(string $chunkTable, array $chunk): int
     {
@@ -1423,7 +1432,7 @@ final class Connection
     }
 
     /**
-     * Drop what an earlier use of a persistent session left pending, before the first statement.
+     * Drop a pending level before the next statement: an earlier use of a persistent session left it, or a failed BEGIN.
      *
      * A request that ends between SET TRANSACTION and BEGIN, on a fatal error
      * for one, leaves the isolation level to whatever the session runs next.
@@ -1439,7 +1448,7 @@ final class Connection
             return;
         }
 
-        if ($this->pdo->getAttribute(PDO::ATTR_PERSISTENT) !== true) {
+        if (!$this->pendingLevelNotDropped && $this->pdo->getAttribute(PDO::ATTR_PERSISTENT) !== true) {
             $this->leftoverStateCleared = true;
 
             return;
@@ -1452,7 +1461,7 @@ final class Connection
         try {
             $this->execSimple(self::DISCARD_SQL);
         } catch (DatabaseException $e) {
-            $this->logSessionFailure('failed to clear the persistent session: ', $e);
+            $this->logSessionFailure('failed to clear the session: ', $e);
 
             throw $e;
         }
@@ -1464,8 +1473,9 @@ final class Connection
      * Drop the isolation level a failed BEGIN left pending.
      *
      * A failure here is logged and not thrown, so that the caller gets the
-     * BEGIN failure that led to it. A persistent session is then cleared again
-     * before the next statement.
+     * BEGIN failure that led to it. This Connection then clears the session
+     * again before its next statement; another Connection that has already cleared
+     * a shared persistent session does not.
      *
      * @return void
      */
@@ -1475,7 +1485,8 @@ final class Connection
             $this->execSimple(self::DISCARD_SQL);
         } catch (DatabaseException $e) {
             $this->logSessionFailure('failed to drop the pending isolation level: ', $e);
-            $this->leftoverStateCleared = false;
+            $this->leftoverStateCleared   = false;
+            $this->pendingLevelNotDropped = true;
         }
     }
 

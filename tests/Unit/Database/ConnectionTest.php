@@ -2207,7 +2207,7 @@ final class ConnectionTest extends TestCase
     public static function failedRollbacks(): array
     {
         return [
-            'clearing the session' => [true, IsolationLevel::Default, 'failed to clear the persistent session: '],
+            'clearing the session' => [true, IsolationLevel::Default, 'failed to clear the session: '],
             'after a failed BEGIN' => [false, IsolationLevel::Serializable, 'failed to drop the pending isolation level: '],
         ];
     }
@@ -2244,7 +2244,25 @@ final class ConnectionTest extends TestCase
         );
     }
 
-    public function testAPersistentSessionIsClearedAgainAfterTheRollbackOfAFailedBeginFails(): void
+    /**
+     * @return array<string, array{bool, list<string>}>
+     */
+    public static function sessionsWhoseDropFails(): array
+    {
+        $set  = 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE';
+        $drop = 'ROLLBACK AND NO CHAIN NO RELEASE';
+
+        return [
+            'persistent'     => [true, [$drop, $set, $drop, $drop]],
+            'not persistent' => [false, [$set, $drop, $drop]],
+        ];
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('sessionsWhoseDropFails')]
+    public function testTheSessionIsClearedAgainAfterTheRollbackOfAFailedBeginFails(bool $persistent, array $expected): void
     {
         /** @var ArrayObject<int, string> $calls */
         $calls              = new ArrayObject();
@@ -2253,13 +2271,13 @@ final class ConnectionTest extends TestCase
         $statement          = $this->scriptedDmlStatement();
 
         $pdo = $this->createStub(PDO::class);
-        $pdo->method('getAttribute')->willReturn(true);
+        $pdo->method('getAttribute')->willReturn($persistent);
         $pdo->method('inTransaction')->willReturn(false);
         $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($calls, $failure): int {
             $calls[] = $sql;
 
-            // The second ROLLBACK is the one that follows the failed BEGIN.
-            if (\count($calls) === 3) {
+            // Only the ROLLBACK right after the SET TRANSACTION fails, the one that follows the failed BEGIN.
+            if (\array_slice($calls->getArrayCopy(), -2) === ['SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', 'ROLLBACK AND NO CHAIN NO RELEASE']) {
                 throw $failure;
             }
 
@@ -2272,14 +2290,6 @@ final class ConnectionTest extends TestCase
         $this->assertThrows(QueryException::class, static fn () => $connection->begin(IsolationLevel::Serializable));
         $connection->statement('UPDATE t SET a = 1');
 
-        $this->assertSame(
-            [
-                'ROLLBACK AND NO CHAIN NO RELEASE',
-                'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE',
-                'ROLLBACK AND NO CHAIN NO RELEASE',
-                'ROLLBACK AND NO CHAIN NO RELEASE',
-            ],
-            $calls->getArrayCopy(),
-        );
+        $this->assertSame($expected, $calls->getArrayCopy());
     }
 }
