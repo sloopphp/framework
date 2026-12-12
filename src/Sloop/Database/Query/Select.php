@@ -1214,8 +1214,17 @@ final class Select extends BuilderWhere
                 : $this->compileOverUnion($columns, $limit, $offset, $alsoWhere, $thenBy);
         }
 
-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {
+        if ($overGroups && $this->groupsRows()) {
             return $this->compileOverGroups($columns, $limit, $offset, $alsoWhere, $thenBy);
+        }
+
+        // The outer statement cuts at this limit, so cutting the inner one at
+        // the same count leaves the answer as it is, and a lock written on the
+        // inner one then stops where the shortcut's own limit stops it. That
+        // holds because the only callers, count() and exists(), pass no offset,
+        // extra condition or extra sort for the outer statement.
+        if ($overFolds && $this->mayFoldRows()) {
+            return $this->compileOverGroups($columns, $limit, $offset, $alsoWhere, $thenBy, $limit);
         }
 
         $conditions = $alsoWhere === null ? $this->conditions : [
@@ -1372,16 +1381,18 @@ final class Select extends BuilderWhere
      *
      * The sort stays inside, so a sort the statement cannot carry fails the
      * shortcut the way it fails execute() instead of being read past. The row
-     * window is left out, as count() leaves it out of a statement it counts
-     * directly. The lock stays inside as well: both servers hold the rows the
+     * window the builder holds is left out, as count() leaves it out of a
+     * statement it counts directly; a limit for the inner statement is given
+     * separately. The lock stays inside as well: both servers hold the rows the
      * inner statement reads, and neither holds anything for a lock written on
      * the outer one.
      *
-     * @param  array<array-key, string|Expression|SelectedColumn|WindowExpression|FunctionCall>|null $columns   Columns to read from the rows the statement returns, or null for every one of them
-     * @param  int|null                                                                              $limit     Most rows to read, or null for all of them
-     * @param  int|null                                                                              $offset    Rows to skip first, or null to start at the top
-     * @param  WherePart|null                                                                        $alsoWhere Condition on the rows the statement returns, or null for none
-     * @param  Order|null                                                                            $thenBy    Sort term for the rows the statement returns, or null for none
+     * @param  array<array-key, string|Expression|SelectedColumn|WindowExpression|FunctionCall>|null $columns     Columns to read from the rows the statement returns, or null for every one of them
+     * @param  int|null                                                                              $limit       Most rows to read, or null for all of them
+     * @param  int|null                                                                              $offset      Rows to skip first, or null to start at the top
+     * @param  WherePart|null                                                                        $alsoWhere   Condition on the rows the statement returns, or null for none
+     * @param  Order|null                                                                            $thenBy      Sort term for the rows the statement returns, or null for none
+     * @param  int|null                                                                              $limitInside Most rows the inner statement returns, or null for all of them
      * @return CompiledSql
      * @throws LogicException                                                                        When a statement named in a WITH clause carries one of its own, an offset has no limit, a window's RANGE frame has an offset without exactly one sort term, or a nested statement names no table, left a group of conditions, of ON conditions or of HAVING conditions open, joins a table with no ON condition or under a name both servers are certain to refuse, has an offset without a limit, holds an IN test whose set carries a limit, is combined by union() with a lock, a sort or a WITH clause it cannot carry, or names in its WITH clause a statement that carries one of its own
      * @throws InvalidArgumentException                                                              When an identifier is malformed
@@ -1392,13 +1403,14 @@ final class Select extends BuilderWhere
         ?int $offset,
         ?WherePart $alsoWhere,
         ?Order $thenBy,
+        ?int $limitInside = null,
     ): CompiledSql {
         // The WITH clause is written once, on the outer statement. A name it
         // introduces is in reach of the grouped statement from there, and left
         // on the inner one as well the clause and its values would be written
         // twice.
         $grouped               = clone $this;
-        $grouped->limit        = null;
+        $grouped->limit        = $limitInside;
         $grouped->offset       = null;
         $grouped->commonTables = [];
 

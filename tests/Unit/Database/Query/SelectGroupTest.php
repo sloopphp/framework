@@ -548,7 +548,7 @@ final class SelectGroupTest extends TestCase
 
         $this->assertTrue($select->exists());
         $this->assertSame(
-            'SELECT 1 FROM (SELECT COUNT(*) FROM `orders` WHERE `status` = ?) AS `sloop_groups` LIMIT 1',
+            'SELECT 1 FROM (SELECT COUNT(*) FROM `orders` WHERE `status` = ? LIMIT 1) AS `sloop_groups` LIMIT 1',
             $this->loggedSql($handler),
         );
         $this->assertFalse($select->doesntExist());

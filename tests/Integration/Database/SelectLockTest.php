@@ -99,6 +99,46 @@ final class SelectLockTest extends IntegrationTestCase
         );
     }
 
+    public function testExistsOfAStatementSelectingAnExpressionLocksOnlyTheRowItReads(): void
+    {
+        // An expression makes exists() read the statement as a table. The
+        // limit goes inside with it, so the lock stops at the first row in
+        // the sort, as it does for a statement selecting a column, instead of
+        // reaching the row the holder took. DISTINCT keeps MariaDB from
+        // folding the inner statement into the outer one, where the outer
+        // limit alone would stop the reading.
+        if ($this->reader->dialect() === Dialect::MySQL) {
+            $this->markTestSkipped(
+                'MySQL reads every row for this DISTINCT under FOR UPDATE whether or not the limit is inside,'
+                . ' as execute() does, so only MariaDB tells the two apart.',
+            );
+        }
+
+        $this->holdRow(3);
+        $this->reader->begin();
+
+        $select = $this->reader->select()
+            ->from(self::TABLE)
+            ->selectRaw('DISTINCT `id`')
+            ->orderBy('id')
+            ->forUpdate();
+
+        $this->assertTrue($select->exists());
+
+        // The row it read is still held: the lock stayed on the inner statement.
+        // MariaDB reports a NOWAIT that could not take the lock as a timeout.
+        $other = static::openConnection();
+        $other->begin();
+
+        try {
+            $this->expectException(LockWaitTimeoutException::class);
+
+            $other->select('id')->from(self::TABLE)->where('id', 1)->forUpdate(noWait: true)->get();
+        } finally {
+            $other->rollback();
+        }
+    }
+
     public function testSkipLockedLeavesOutTheRowsAnotherSessionHolds(): void
     {
         $this->holdRow(1);
