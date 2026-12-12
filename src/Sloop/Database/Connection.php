@@ -1032,7 +1032,7 @@ final class Connection
      * @return void
      * @throws LogicException    When another transaction is already active
      * @throws DatabaseException When the server rejects BEGIN or SET TRANSACTION, or the
-     *                           ROLLBACK that clears a persistent session before them
+     *                           ROLLBACK that clears the session before them
      */
     public function begin(IsolationLevel $level = IsolationLevel::Default): void
     {
