@@ -23,8 +23,8 @@ use Sloop\Support\Str;
  * received from an upstream service, then starts the span of this request.
  * TracingMiddleware does both for the W3C `traceparent` header.
  *
- * Lifecycle: this object is scoped to a single HTTP request. In the
- * standard PHP-FPM / one-process-per-request model this is automatic —
+ * Lifecycle: this object is meant to cover a single HTTP request. In the
+ * standard PHP-FPM / one-process-per-request model it does —
  * the application and this object are built again for every request, so no
  * cross-request state can leak. An application that serves several requests
  * keeps the same object, and the identifiers, start time and `$extra` bag

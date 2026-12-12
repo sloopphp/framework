@@ -68,6 +68,8 @@ final class TraceContextTest extends TestCase
         yield 'uppercase span-id' => [$trace, strtoupper($span)];
         yield 'all-zero trace-id' => [str_repeat('0', 32), $span];
         yield 'all-zero span-id' => [$trace, str_repeat('0', 16)];
+        yield 'trace-id with a leading character' => ['x' . $trace, $span];
+        yield 'span-id with a leading character' => [$trace, 'x' . $span];
         yield 'trace-id one character short' => [substr($trace, 1), $span];
         yield 'span-id one character long' => [$trace, $span . 'a'];
         yield 'empty trace-id' => ['', $span];
@@ -102,7 +104,7 @@ final class TraceContextTest extends TestCase
         $this->assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $context->spanId);
     }
 
-    public function testTheIdentifiersCannotBeAssignedFromOutside(): void
+    public function testTheTraceIdCannotBeAssignedFromOutside(): void
     {
         $context = new TraceContext();
 
