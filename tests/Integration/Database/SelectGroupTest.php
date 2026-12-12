@@ -303,6 +303,57 @@ final class SelectGroupTest extends TransactionalIntegrationTestCase
         $this->assertSame(1, $one->count());
     }
 
+    public function testBothServersCountAStatementThatOnlyAggregatesAsTheOneRowItReturns(): void
+    {
+        // Nothing matches, and the statement still returns its single row of
+        // aggregates, so that row is what count() answers with.
+        $built = $this->connection->select(Expression::count())->from('posts')->where('user_id', 99);
+        $raw   = $this->connection->select()->from('posts')->where('user_id', 99)->selectRaw('MAX(`id`) AS m');
+
+        $this->assertCount(1, $built->get());
+        $this->assertSame(1, $built->count());
+        $this->assertCount(1, $raw->get());
+        $this->assertSame(1, $raw->count());
+    }
+
+    public function testBothServersSayAStatementThatOnlyAggregatesExistsEvenWhenNothingMatches(): void
+    {
+        $select = $this->connection->select(Expression::count())->from('posts')->where('user_id', 99);
+
+        $this->assertTrue($select->exists());
+        $this->assertFalse($select->doesntExist());
+        $this->assertFalse($this->connection->select('id')->from('posts')->where('user_id', 99)->exists());
+    }
+
+    public function testBothServersRefuseTheCountOfAGroupedStatementWhoseSortTheyRefuseToRun(): void
+    {
+        $select = $this->connection->select('user_id')->from('posts')->groupBy('user_id')->orderBy('missing');
+
+        $read  = $this->assertThrows(DatabaseException::class, static fn () => $select->execute());
+        $count = $this->assertThrows(DatabaseException::class, static fn () => $select->count());
+
+        $this->assertStringContainsString('1054', $read->getMessage());
+        $this->assertStringContainsString('1054', $count->getMessage());
+    }
+
+    public function testAStatementSelectingAnExpressionUnderANameAColumnHasIsRefusedByTheServerWhenCountedOrAsked(): void
+    {
+        // An expression makes count() and exists() read the statement as a
+        // table, and a table cannot have two columns of one name.
+        $select = $this->connection->select('users.id', Expression::of('`posts`.`id`'))
+            ->from('users')
+            ->join('posts')
+            ->on('posts.user_id', '=', 'users.id');
+
+        $this->assertCount(5, $select->get());
+
+        $counted = $this->assertThrows(DatabaseException::class, static fn () => $select->count());
+        $asked   = $this->assertThrows(DatabaseException::class, static fn () => $select->exists());
+
+        $this->assertStringContainsString('1060', $counted->getMessage());
+        $this->assertStringContainsString('1060', $asked->getMessage());
+    }
+
     public function testPaginateCountsTheGroupsForItsTotal(): void
     {
         $page = $this->connection->select('user_id', Expression::of('COUNT(*) AS n'))

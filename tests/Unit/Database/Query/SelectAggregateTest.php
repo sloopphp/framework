@@ -270,7 +270,7 @@ final class SelectAggregateTest extends TestCase
 
         $this->assertSame(
             'SELECT ' . $function . '(`total`) FROM (SELECT `status`, SUM(`amount`) AS `total` FROM `orders`'
-                . ' GROUP BY `status`) AS `sloop_groups`',
+                . ' GROUP BY `status` ORDER BY `status` ASC) AS `sloop_groups`',
             $this->loggedSql($handler),
         );
     }
@@ -284,6 +284,22 @@ final class SelectAggregateTest extends TestCase
         $this->assertSame(390, $select->sum('total'));
         $this->assertSame(40, $select->min('total'));
         $this->assertSame(350, $select->max('total'));
+    }
+
+    #[DataProvider('aggregateMethodNames')]
+    public function testAggregateOverAGroupedStatementFailsWhereReadingItsRowsFails(string $method): void
+    {
+        // The sort stays inside the grouped statement, so a sort it cannot
+        // carry stops the aggregate the way it stops execute().
+        $select = $this->connection->select('status', [Expression::sum('amount'), 'total'])
+            ->from('orders')
+            ->groupBy('status')
+            ->orderBy('missing');
+
+        $read   = $this->assertThrows(QueryException::class, static fn () => $select->execute());
+        $folded = $this->assertThrows(QueryException::class, static fn () => $select->{$method}('total'));
+
+        $this->assertSame($read->getMessage(), $folded->getMessage());
     }
 
     public function testAggregateOverAStatementWithOnlyAHavingClauseFoldsTheRowsItReturns(): void

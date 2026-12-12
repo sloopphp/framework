@@ -87,7 +87,70 @@
             "file": "src/Sloop/Database/Query/Select.php",
             "method": "Select::compileReading",
             "mutator": "LogicalAnd",
-            "diff": "-        if ($overGroups && $this->groupsRows()) {\n+        if ($overGroups || $this->groupsRows()) {",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if (($overGroups || $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAnd",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if (($overGroups && $this->groupsRows()) || ($overFolds || $this->mayFoldRows())) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAndAllSubExprNegation",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if ((!$overGroups && !$this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAndAllSubExprNegation",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if (($overGroups && $this->groupsRows()) || (!$overFolds && !$this->mayFoldRows())) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAndNegation",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if ((!($overGroups && $this->groupsRows())) || ($overFolds && $this->mayFoldRows())) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAndNegation",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if (($overGroups && $this->groupsRows()) || (!($overFolds && $this->mayFoldRows()))) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAndSingleSubExprNegation",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if ((!$overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalAndSingleSubExprNegation",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if (($overGroups && $this->groupsRows()) || (!$overFolds && $this->mayFoldRows())) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalOrAllSubExprNegation",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if (!($overGroups && $this->groupsRows()) || !($overFolds && $this->mayFoldRows())) {",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "method": "Select::compileReading",
+            "mutator": "LogicalOrNegation",
+            "diff": "-        if (($overGroups && $this->groupsRows()) || ($overFolds && $this->mayFoldRows())) {\n+        if (!($overGroups && $this->groupsRows() || $overFolds && $this->mayFoldRows())) {",
             "hangs": true
         },
         {
@@ -100,29 +163,8 @@
         {
             "file": "src/Sloop/Database/Query/Select.php",
             "method": "Select::compileReading",
-            "mutator": "LogicalAndAllSubExprNegation",
-            "diff": "-        if ($overGroups && $this->groupsRows()) {\n+        if (!$overGroups && !$this->groupsRows()) {",
-            "hangs": true
-        },
-        {
-            "file": "src/Sloop/Database/Query/Select.php",
-            "method": "Select::compileReading",
             "mutator": "LogicalAndNegation",
             "diff": "-            return $columns === null && $alsoWhere === null && $thenBy === null\n+            return !($columns === null && $alsoWhere === null && $thenBy === null)",
-            "hangs": true
-        },
-        {
-            "file": "src/Sloop/Database/Query/Select.php",
-            "method": "Select::compileReading",
-            "mutator": "LogicalAndNegation",
-            "diff": "-        if ($overGroups && $this->groupsRows()) {\n+        if (!($overGroups && $this->groupsRows())) {",
-            "hangs": true
-        },
-        {
-            "file": "src/Sloop/Database/Query/Select.php",
-            "method": "Select::compileReading",
-            "mutator": "LogicalAndSingleSubExprNegation",
-            "diff": "-        if ($overGroups && $this->groupsRows()) {\n+        if (!$overGroups && $this->groupsRows()) {",
             "hangs": true
         },
         {
