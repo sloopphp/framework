@@ -566,7 +566,8 @@ final class Connection
      * @param  CastMode|null            $casts     Conversion preset for this statement alone, or null to use the connection's
      * @return Result                   Fetched rows
      * @throws InvalidArgumentException When the timeout is not positive, or the statement cannot carry one
-     * @throws DatabaseException        When the statement fails
+     * @throws DatabaseException        When the statement fails, or the ROLLBACK that clears a persistent
+     *                                  session before it
      * @throws UnexpectedValueException When PDO returns a row or a value outside what the drivers contract to
      *                                  return, when a conversion is asked for and the driver reports no column
      *                                  metadata, or when a value cannot be converted
@@ -899,7 +900,8 @@ final class Connection
      * @param  string                   $sql      SQL statement
      * @param  array<int|string, mixed> $bindings Parameters to bind
      * @return int                      Number of affected rows
-     * @throws DatabaseException        When the statement fails
+     * @throws DatabaseException        When the statement fails, or the ROLLBACK that clears a persistent
+     *                                  session before it
      */
     public function statement(string $sql, array $bindings = []): int
     {
@@ -1462,7 +1464,8 @@ final class Connection
      * Drop the isolation level a failed BEGIN left pending.
      *
      * A failure here is logged and not thrown, so that the caller gets the
-     * BEGIN failure that led to it.
+     * BEGIN failure that led to it. A persistent session is then cleared again
+     * before the next statement.
      *
      * @return void
      */
@@ -1472,6 +1475,7 @@ final class Connection
             $this->execSimple(self::DISCARD_SQL);
         } catch (DatabaseException $e) {
             $this->logSessionFailure('failed to drop the pending isolation level: ', $e);
+            $this->leftoverStateCleared = false;
         }
     }
 
@@ -1529,14 +1533,7 @@ final class Connection
             $this->execSimple($sql);
             $this->queryTimeoutApplied = true;
         } catch (DatabaseException $e) {
-            $this->logger?->error(
-                'failed to apply query timeout: ' . $e->getMessage(),
-                [
-                    'sqlstate'        => $e->sqlState,
-                    'driver_code'     => $e->driverCode,
-                    'connection_name' => $this->connectionName,
-                ],
-            );
+            $this->logSessionFailure('failed to apply query timeout: ', $e);
 
             throw $e;
         }

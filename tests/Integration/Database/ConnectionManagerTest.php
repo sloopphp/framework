@@ -469,15 +469,16 @@ final class ConnectionManagerTest extends IntegrationTestCase
             if ($first === 'begin') {
                 $connection->begin();
             } elseif ($first === 'statement') {
-                $connection->statement('DO 1');
+                $this->assertSame(0, $connection->statement('SELECT id FROM ' . self::READ_ROUTE_TABLE . ' WHERE label = ?', ['uncommitted']));
             }
 
             $this->assertNotSame('uncommitted', $connection->query($select)->asArray()[0]['label']);
-
-            if ($connection->inTransaction()) {
+        } finally {
+            // Left open, the transaction would keep the DROP TABLE below waiting.
+            if (isset($connection) && $connection->inTransaction()) {
                 $connection->rollback();
             }
-        } finally {
+
             if ($writer->inTransaction()) {
                 $writer->rollback();
             }

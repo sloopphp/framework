@@ -114,10 +114,6 @@ final class ConnectionTest extends TestCase
         return $stmt;
     }
 
-    // -------------------------------------------------------
-    // open
-    // -------------------------------------------------------
-
     /**
      * @param ArrayObject<int, string> $calls
      */
@@ -139,6 +135,10 @@ final class ConnectionTest extends TestCase
 
         return $pdo;
     }
+
+    // -------------------------------------------------------
+    // open
+    // -------------------------------------------------------
 
     public function testOpenReturnsUsableConnection(): void
     {
@@ -2028,6 +2028,10 @@ final class ConnectionTest extends TestCase
         $this->assertSame($failure, $e->getPrevious());
     }
 
+    // -------------------------------------------------------
+    // persistent session clearing
+    // -------------------------------------------------------
+
     public function testBeginClearsAPersistentSessionOnceBeforeItsFirstStatement(): void
     {
         /** @var ArrayObject<int, string> $calls */
@@ -2237,6 +2241,45 @@ final class ConnectionTest extends TestCase
         $this->assertSame(
             ['sqlstate' => 'HY000', 'driver_code' => 9998, 'connection_name' => 'log_test'],
             $records[0]->context,
+        );
+    }
+
+    public function testAPersistentSessionIsClearedAgainAfterTheRollbackOfAFailedBeginFails(): void
+    {
+        /** @var ArrayObject<int, string> $calls */
+        $calls              = new ArrayObject();
+        $failure            = new \PDOException('rollback broken');
+        $failure->errorInfo = ['HY000', 9998, 'y'];
+        $statement          = $this->scriptedDmlStatement();
+
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('getAttribute')->willReturn(true);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($calls, $failure): int {
+            $calls[] = $sql;
+
+            // The second ROLLBACK is the one that follows the failed BEGIN.
+            if (\count($calls) === 3) {
+                throw $failure;
+            }
+
+            return 0;
+        });
+        $pdo->method('beginTransaction')->willThrowException(new \PDOException('begin broken'));
+        $pdo->method('prepare')->willReturn($statement);
+        $connection = new Connection($pdo, 'test');
+
+        $this->assertThrows(QueryException::class, static fn () => $connection->begin(IsolationLevel::Serializable));
+        $connection->statement('UPDATE t SET a = 1');
+
+        $this->assertSame(
+            [
+                'ROLLBACK AND NO CHAIN NO RELEASE',
+                'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE',
+                'ROLLBACK AND NO CHAIN NO RELEASE',
+                'ROLLBACK AND NO CHAIN NO RELEASE',
+            ],
+            $calls->getArrayCopy(),
         );
     }
 }
