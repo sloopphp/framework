@@ -1797,8 +1797,9 @@ final class Select extends BuilderWhere
     /**
      * Tell whether this statement matches any row.
      *
-     * Asks for a single constant row rather than the columns the builder
-     * names, so neither the row contents nor the remaining matches are sent.
+     * Unless the statement groups its rows, as described below, asks for a
+     * single constant row rather than the columns the builder names, so
+     * neither the row contents nor the remaining matches are sent.
      * The row window is dropped for the same reason count() drops it: whether
      * the conditions match anything does not depend on which slice of the
      * matches would have been returned.
@@ -1814,6 +1815,14 @@ final class Select extends BuilderWhere
      * matches, so this answers true for it. As with count(), such a statement
      * returning two columns under one name is refused by both servers.
      *
+     * A statement combined with no other that groups its rows, as
+     * groupsRows() tells, keeps its own select list and is read for its first
+     * row: HAVING and the sort may name
+     * what it selects, so replacing the list would leave them pointing at
+     * nothing. Its first row is sent and converted as get() converts it, and
+     * a select list the server refuses for get(), such as a column outside
+     * the GROUP BY under ONLY_FULL_GROUP_BY, is refused here as well.
+     *
      * @return bool                        True when at least one row matched, or when a statement that may fold its rows returns one
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
      * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
@@ -1824,7 +1833,9 @@ final class Select extends BuilderWhere
      */
     public function exists(): bool
     {
-        return !$this->runReading([Expression::of('1')], 1, null, overFolds: true)->isEmpty();
+        $columns = $this->unions === [] && $this->groupsRows() ? null : [Expression::of('1')];
+
+        return !$this->runReading($columns, 1, null, overFolds: true)->isEmpty();
     }
 
     /**

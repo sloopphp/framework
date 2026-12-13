@@ -326,6 +326,77 @@ final class SelectGroupTest extends TransactionalIntegrationTestCase
         $this->assertFalse($this->connection->select('id')->from('posts')->where('user_id', 99)->exists());
     }
 
+    public function testBothServersAnswerExistsForAStatementWhoseHavingNamesASelectedAlias(): void
+    {
+        // Replacing the select list with a constant left HAVING naming a
+        // column the statement no longer had, and both servers answered 1054.
+        $aggregate = fn (int $floor) => $this->connection->select([Expression::count(), 'total'])
+            ->from('posts')
+            ->havingRaw('total > ' . $floor);
+        $grouped   = fn (int $floor) => $this->connection->select('user_id', [Expression::count(), 'total'])
+            ->from('posts')
+            ->groupBy('user_id')
+            ->havingRaw('total > ' . $floor);
+
+        $this->assertCount(1, $aggregate(4)->get());
+        $this->assertTrue($aggregate(4)->exists());
+        $this->assertSame([], $aggregate(5)->get());
+        $this->assertFalse($aggregate(5)->exists());
+
+        $this->assertCount(1, $grouped(2)->get());
+        $this->assertTrue($grouped(2)->exists());
+        $this->assertSame([], $grouped(3)->get());
+        $this->assertFalse($grouped(3)->exists());
+    }
+
+    public function testBothServersAnswerExistsForAGroupedStatementSortedByASelectedAlias(): void
+    {
+        // A constant select list leaves ORDER BY naming a column the statement
+        // no longer has, as it does HAVING.
+        $sorted = fn (int $userId) => $this->connection->select('user_id', [Expression::count(), 'total'])
+            ->from('posts')
+            ->where('user_id', $userId)
+            ->groupBy('user_id')
+            ->orderBy('total', 'desc');
+
+        $this->assertCount(1, $sorted(1)->get());
+        $this->assertTrue($sorted(1)->exists());
+        $this->assertSame([], $sorted(99)->get());
+        $this->assertFalse($sorted(99)->exists());
+    }
+
+    public function testBothServersAnswerExistsForAGroupedStatementSelectingOneNameTwice(): void
+    {
+        // count() reads a grouped statement as a table, which cannot hold two
+        // columns of one name; exists() reads it as written, as get() does.
+        $select = $this->connection->select('posts.user_id', 'posts.user_id')
+            ->from('posts')
+            ->groupBy('posts.user_id');
+
+        $this->assertCount(3, $select->get());
+        $this->assertTrue($select->exists());
+        $this->assertStringContainsString(
+            '1060',
+            $this->assertThrows(DatabaseException::class, static fn () => $select->count())->getMessage(),
+        );
+    }
+
+    public function testExistsRefusesAGroupedStatementTheServerRefusesToRunUnderOnlyFullGroupBy(): void
+    {
+        $mode = $this->connection->select([Expression::of('@@SESSION.sql_mode'), 'mode'])->from('posts')->first()['mode'] ?? null;
+        if (!\is_string($mode) || !str_contains($mode, 'ONLY_FULL_GROUP_BY')) {
+            $this->markTestSkipped('The server does not run with ONLY_FULL_GROUP_BY, so it reads this statement.');
+        }
+
+        $select = $this->connection->select('title')->from('posts')->groupBy('user_id');
+
+        $read   = $this->assertThrows(DatabaseException::class, static fn () => $select->get());
+        $exists = $this->assertThrows(DatabaseException::class, static fn () => $select->exists());
+
+        $this->assertStringContainsString('1055', $read->getMessage());
+        $this->assertStringContainsString('1055', $exists->getMessage());
+    }
+
     public function testBothServersRefuseTheCountOfAGroupedStatementWhoseSortTheyRefuseToRun(): void
     {
         $select = $this->connection->select('user_id')->from('posts')->groupBy('user_id')->orderBy('missing');

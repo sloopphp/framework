@@ -563,15 +563,68 @@ final class SelectGroupTest extends TestCase
         $this->assertSame('SELECT 1 FROM `orders` WHERE `status` = ? LIMIT 1', $this->loggedSql($handler));
     }
 
-    public function testExistsOfAGroupedStatementIsReadDirectly(): void
+    public function testExistsOfAGroupedStatementReadsItsFirstRowAsWritten(): void
     {
-        // The aggregate beside the GROUP BY would make the statement one that
-        // folds its rows if grouping were not told apart first.
+        // The select list stays, because HAVING and the sort may name what it
+        // selects. The row window is dropped as for any other statement.
         $handler = $this->attachLogger();
-        $select  = $this->connection->select('status', [Expression::count(), 'n'])->from('orders')->groupBy('status');
+        $select  = $this->connection->select('status', [Expression::count(), 'n'])
+            ->from('orders')
+            ->groupBy('status')
+            ->limit(5)
+            ->offset(10);
 
         $this->assertTrue($select->exists());
-        $this->assertSame('SELECT 1 FROM `orders` GROUP BY `status` LIMIT 1', $this->loggedSql($handler));
+        $this->assertSame(
+            'SELECT `status`, COUNT(*) AS `n` FROM `orders` GROUP BY `status` LIMIT 1',
+            $this->loggedSql($handler),
+        );
+    }
+
+    public function testExistsOfAGroupedStatementSortedByASelectedAliasReadsTheAlias(): void
+    {
+        $handler = $this->attachLogger();
+        $select  = $this->connection->select('status', [Expression::count(), 'n'])
+            ->from('orders')
+            ->groupBy('status')
+            ->orderBy('n');
+
+        $this->assertTrue($select->exists());
+        $this->assertSame(
+            'SELECT `status`, COUNT(*) AS `n` FROM `orders` GROUP BY `status` ORDER BY `n` ASC LIMIT 1',
+            $this->loggedSql($handler),
+        );
+    }
+
+    public function testExistsOfAStatementWhoseHavingNamesASelectedAliasReadsTheAlias(): void
+    {
+        // Replacing the select list with a constant would leave HAVING naming
+        // a column the statement no longer has, which SQLite and both servers
+        // refuse while get() and count() run the statement.
+        $match = $this->connection->select([Expression::count(), 'total'])->from('orders')->havingRaw('total > 1');
+        $none  = $this->connection->select([Expression::count(), 'total'])->from('orders')->havingRaw('total > 5');
+
+        $this->assertCount(1, $match->get());
+        $this->assertTrue($match->exists());
+        $this->assertSame([], $none->get());
+        $this->assertFalse($none->exists());
+        $this->assertTrue($none->doesntExist());
+    }
+
+    public function testExistsOfAGroupedStatementWhoseHavingNamesASelectedAliasReadsTheAlias(): void
+    {
+        $handler = $this->attachLogger();
+        $select  = $this->connection->select('status', [Expression::count(), 'total'])
+            ->from('orders')
+            ->groupBy('status')
+            ->havingRaw('total > 1');
+
+        $this->assertTrue($select->exists());
+        $this->assertSame(
+            'SELECT `status`, COUNT(*) AS `total` FROM `orders` GROUP BY `status` HAVING total > 1 LIMIT 1',
+            $this->loggedSql($handler),
+        );
+        $this->assertFalse($select->havingRaw('total > 5')->exists());
     }
 
     public function testTheOtherShortcutsReadAStatementThatOnlyAggregatesDirectly(): void

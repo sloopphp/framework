@@ -397,6 +397,23 @@ final class SelectUnionTest extends TestCase
         );
     }
 
+    public function testExistsReadsTheCombinedRowsWhenTheFirstStatementGroups(): void
+    {
+        // A grouped statement is otherwise read with its own select list; in a
+        // union the combined rows are what is asked about.
+        $this->results = [[['one' => 1]]];
+        $grouped       = $this->connection->select('id')->from('users')->groupBy('id');
+
+        $this->assertTrue($grouped->union($this->admins())->exists());
+        $this->assertSame(
+            [
+                'SELECT 1 FROM ((SELECT `id` FROM `users` GROUP BY `id`) UNION (SELECT `id` FROM `admins`))'
+                    . ' AS `sloop_union` LIMIT 1',
+            ],
+            $this->prepared,
+        );
+    }
+
     public function testAnAggregateReadsTheCombinedRows(): void
     {
         $this->results = [[['SUM(`id`)' => '9']]];
