@@ -71,7 +71,7 @@
         ]
     },
     "suggest": {
-        "ext-bcmath": "Lets DecimalRule::asNumber() return validated decimals as BcMath\\Number; without it, decimals are validated as strings only.",
+        "ext-bcmath": "Needed by DecimalRule::asNumber() and CastMode::Full to hand out decimals as BcMath\\Number; without it, both are refused.",
         "ext-apcu": "Backs ApcuDeadReplicaCache so dead-replica marks are shared across requests; falls back to per-request InMemoryDeadReplicaCache when not installed."
     },
     "minimum-stability": "stable",

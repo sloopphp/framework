@@ -10,8 +10,9 @@ use ShipMonk\ComposerDependencyAnalyser\Config\ErrorType;
 // It is not required of users, so it is not in require; composer.json advertises
 // it via suggest instead. It sits in require-dev to run the apcu code path tests.
 //
-// ext-bcmath is optional in the same way: DecimalRule::asNumber() needs it and
-// throws when it is missing, while every other decimal feature works without it.
+// ext-bcmath is optional in the same way: DecimalRule::asNumber() and
+// CastMode::Full need it and throw when it is missing, while every other decimal
+// feature works without it.
 //
 // sloop\http\request\REQUEST is Sloop\Http\Request\Request spelled in another
 // case on purpose: RequestCaseInRulesRequest checks that rules() refuses it. PHP

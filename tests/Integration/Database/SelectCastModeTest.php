@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Integration\Database;
 
+use BcMath\Number;
 use DateTimeImmutable;
 use Sloop\Database\CastMode;
 use Sloop\Database\Connection;
@@ -214,5 +215,38 @@ final class SelectCastModeTest extends IntegrationTestCase
 
         $this->assertNotNull($row);
         $this->assertSame(1, $row['n']);
+    }
+
+    public function testFullReadsDecimalsAsNumbersAndLeavesBigintUnsignedAlone(): void
+    {
+        $table = self::TABLE . '_exact';
+        $this->connection->statement('DROP TABLE IF EXISTS ' . $table);
+        $this->connection->statement(
+            'CREATE TABLE ' . $table . ' (id INT NOT NULL PRIMARY KEY, price DECIMAL(10,2) NULL, big BIGINT UNSIGNED NOT NULL) ENGINE=InnoDB',
+        );
+
+        try {
+            $this->connection->statement(
+                'INSERT INTO ' . $table . ' (id, price, big) VALUES (1, 1.50, 18446744073709551615), (2, NULL, 5)',
+            );
+
+            $rows = $this->connection->select('price', 'big')->from($table)
+                ->orderBy('id')
+                ->castMode(CastMode::Full)
+                ->execute()
+                ->asArray();
+            $sum  = $this->connection->select()->from($table)->castMode(CastMode::Full)->sum('id');
+
+            $this->assertInstanceOf(Number::class, $rows[0]['price']);
+            $this->assertSame('1.50', (string) $rows[0]['price']);
+            $this->assertSame('18446744073709551615', $rows[0]['big']);
+            $this->assertNull($rows[1]['price']);
+            $this->assertSame(5, $rows[1]['big']);
+            // A sum is DECIMAL to the server even over an integer column.
+            $this->assertInstanceOf(Number::class, $sum);
+            $this->assertSame('3', (string) $sum);
+        } finally {
+            $this->connection->statement('DROP TABLE IF EXISTS ' . $table);
+        }
     }
 }

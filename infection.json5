@@ -174,7 +174,7 @@
                 // millisecond. Observing that requires timing the call. Pinned
                 // to the parameter's line because other integer literals in the
                 // same method are killable.
-                "Sloop\\Database\\Connection::transaction::1136",
+                "Sloop\\Database\\Connection::transaction::1176",
                 // Expression::placeholders builds the placeholder list with
                 // `array_fill(0, $count, '?')` and only ever implodes the
                 // result. The start index decides the array keys, which implode
@@ -228,6 +228,17 @@
                 "Sloop\\Database\\Connection::sleepBackoff",
                 "Sloop\\Database\\Connection::logQuerySuccess",
                 "Sloop\\Database\\Query\\Builder::requireJoinNamesDistinct"
+            ]
+        },
+        "Identical": {
+            // The guard on CastMode::Full reads `$mode === Full && !class_exists(Number)`.
+            // With bcmath loaded the second half is false, so flipping the
+            // comparison changes nothing a test can observe.
+            "ignore": [
+                "Sloop\\Database\\Connection::setCastMode::433",
+                "Sloop\\Database\\Connection::query::593",
+                "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::692",
+                "Sloop\\Database\\Query\\Select::castMode::918"
             ]
         },
         "LogicalAnd": {
@@ -462,17 +473,16 @@
                 // cast map is false for every column, so the array that comes
                 // out is equal to the one that went in. Pinned to the line
                 // because the method's other return is killable.
-                "Sloop\\Database\\Connection::castRow::745",
+                "Sloop\\Database\\Connection::castRow::761",
                 // Connection::castForColumn returns early when the driver
                 // reports no native type for the column. Falling through
                 // compares that missing type against DATE, DATETIME,
-                // TIMESTAMP and TINY, and null matches none of them, so the
-                // method reaches its closing return null with the same
-                // answer. Checked by hand over the ten metadata shapes the
-                // suite uses, across all three presets: 30 of 30 agree.
+                // TIMESTAMP, TINY and NEWDECIMAL, and null matches none of
+                // them, so the method reaches its closing return null with
+                // the same answer under every preset.
                 // Pinned to the line because the method's other return is
                 // killable.
-                "Sloop\\Database\\Connection::castForColumn::719",
+                "Sloop\\Database\\Connection::castForColumn::731",
                 // Route::compilePattern returns early for patterns without a
                 // placeholder. Falling through compiles a regex that match()
                 // never consults, because it short-circuits on an empty
@@ -554,13 +564,13 @@
                 // own", which is what a second caller would need.
                 // Pinned to the line: the GroupBoundary list above it is killed
                 // by the same mutator.
-                "Sloop\\Database\\Query\\Select::compileReading::1244",
+                "Sloop\\Database\\Query\\Select::compileReading::1250",
                 // Select::compileOverUnion extends the same list for the same
                 // caller, reading a combined statement: chunkById() refuses a
                 // sort before it gets here, so the list is empty there too.
                 // Pinned to the line: the condition list beside it is killed
                 // by the same mutator.
-                "Sloop\\Database\\Query\\Select::compileOverUnion::1360"
+                "Sloop\\Database\\Query\\Select::compileOverUnion::1366"
             ]
         }
     },

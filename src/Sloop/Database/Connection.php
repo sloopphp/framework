@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Database;
 
+use BcMath\Number;
 use Closure;
 use DateMalformedStringException;
 use DateTimeImmutable;
@@ -29,6 +30,7 @@ use Sloop\Database\Query\Update;
 use Sloop\Database\Query\WindowExpression;
 use Throwable;
 use UnexpectedValueException;
+use ValueError;
 
 /**
  * PDO wrapper exposing sloop's database API.
@@ -422,11 +424,16 @@ final class Connection
      * column types costs one call per column per statement, which is why Off
      * skips it entirely rather than converting nothing.
      *
-     * @param  CastMode $mode Preset to apply to statements that do not name one
+     * @param  CastMode       $mode Preset to apply to statements that do not name one
      * @return void
+     * @throws LogicException When the preset is Full and the bcmath extension is not loaded
      */
     public function setCastMode(CastMode $mode): void
     {
+        if ($mode === CastMode::Full && !class_exists(Number::class)) {
+            throw new LogicException('CastMode::Full needs the bcmath extension.');
+        }
+
         $this->castMode = $mode;
     }
 
@@ -572,6 +579,7 @@ final class Connection
      * @param  int|null                 $timeoutMs Milliseconds this statement may run for, or null to leave it to the session
      * @param  CastMode|null            $casts     Conversion preset for this statement alone, or null to use the connection's
      * @return Result                   Fetched rows
+     * @throws LogicException           When Full is asked for and the bcmath extension is not loaded
      * @throws InvalidArgumentException When the timeout is not positive, or the statement cannot carry one
      * @throws DatabaseException        When the statement fails, or one sent before it: the ROLLBACK that
      *                                  clears the session, dialect detection, or the SET SESSION for the
@@ -582,6 +590,10 @@ final class Connection
      */
     public function query(string $sql, array $bindings = [], ?int $timeoutMs = null, ?CastMode $casts = null): Result
     {
+        if ($casts === CastMode::Full && !class_exists(Number::class)) {
+            throw new LogicException('CastMode::Full needs the bcmath extension.');
+        }
+
         $this->clearLeftoverSessionState();
         $this->applyQueryTimeoutIfPending();
 
@@ -728,16 +740,20 @@ final class Connection
             return ColumnCast::Boolean;
         }
 
+        if ($mode === CastMode::Full && $nativeType === 'NEWDECIMAL') {
+            return ColumnCast::Decimal;
+        }
+
         return null;
     }
 
     /**
      * Apply the conversions to one narrowed row.
      *
-     * @param  array<array-key, int|float|string|null>                        $row   Row as the driver returned it
-     * @param  array<array-key, ColumnCast>                                   $casts Conversion by column name
-     * @return array<array-key, int|float|string|bool|DateTimeImmutable|null> The row with the converted columns replaced
-     * @throws UnexpectedValueException                                       When a value cannot be converted
+     * @param  array<array-key, int|float|string|null>                               $row   Row as the driver returned it
+     * @param  array<array-key, ColumnCast>                                          $casts Conversion by column name
+     * @return array<array-key, int|float|string|bool|DateTimeImmutable|Number|null> The row with the converted columns replaced
+     * @throws UnexpectedValueException                                              When a value cannot be converted
      */
     private function castRow(array $row, array $casts): array
     {
@@ -763,13 +779,13 @@ final class Connection
      * so a nullable date reads as `DateTimeImmutable|null` rather than needing
      * a sentinel.
      *
-     * @param  int|string                  $column Column name, for the message when this fails
-     * @param  int|float|string|null       $value  Value as the driver returned it
-     * @param  ColumnCast                  $cast   Conversion to apply
-     * @return bool|DateTimeImmutable|null The converted value
-     * @throws UnexpectedValueException    When the value cannot be converted
+     * @param  int|string                         $column Column name, for the message when this fails
+     * @param  int|float|string|null              $value  Value as the driver returned it
+     * @param  ColumnCast                         $cast   Conversion to apply
+     * @return bool|DateTimeImmutable|Number|null The converted value
+     * @throws UnexpectedValueException           When the value cannot be converted
      */
-    private function castValue(int|string $column, int|float|string|null $value, ColumnCast $cast): bool|DateTimeImmutable|null
+    private function castValue(int|string $column, int|float|string|null $value, ColumnCast $cast): bool|DateTimeImmutable|Number|null
     {
         if ($value === null) {
             return null;
@@ -778,7 +794,31 @@ final class Connection
         return match ($cast) {
             ColumnCast::Datetime => $this->toDateTime($column, (string) $value),
             ColumnCast::Boolean  => (bool) $value,
+            ColumnCast::Decimal  => $this->toNumber($column, (string) $value),
         };
+    }
+
+    /**
+     * Read one decimal as an exact number.
+     *
+     * @param  int|string               $column Column name, for the message when this fails
+     * @param  string                   $value  Value as the driver returned it
+     * @return Number                   The same value, keeping its scale
+     * @throws UnexpectedValueException When the value is not written as a number
+     */
+    private function toNumber(int|string $column, string $value): Number
+    {
+        $unreadable = 'Connection [' . $this->connectionName . ']: column "' . $column . '" holds a value that is not a number, so it cannot be read as BcMath\\Number.';
+        if (!is_numeric($value)) {
+            throw new UnexpectedValueException($unreadable);
+        }
+
+        try {
+            return new Number($value);
+        } catch (ValueError $e) {
+            // is_numeric() accepts forms BcMath\Number refuses, such as '1e5'.
+            throw new UnexpectedValueException($unreadable, previous: $e);
+        }
     }
 
     /**

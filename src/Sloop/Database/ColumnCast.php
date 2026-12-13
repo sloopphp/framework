@@ -20,4 +20,7 @@ enum ColumnCast
 
     /** A one-bit-wide integer becoming a bool. */
     case Boolean;
+
+    /** An exact decimal becoming a BcMath\Number. */
+    case Decimal;
 }

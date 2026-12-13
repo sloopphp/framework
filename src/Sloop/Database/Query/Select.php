@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Database\Query;
 
+use BcMath\Number;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use LogicException;
@@ -908,11 +909,16 @@ final class Select extends BuilderWhere
      * Nothing about it appears in toSql() or toRawSql(). The values are
      * converted after the rows come back, so there is nothing to write in.
      *
-     * @param  CastMode $mode Preset to read this statement under
-     * @return static   This builder
+     * @param  CastMode       $mode Preset to read this statement under
+     * @return static         This builder
+     * @throws LogicException When the preset is Full and the bcmath extension is not loaded
      */
     public function castMode(CastMode $mode): static
     {
+        if ($mode === CastMode::Full && !class_exists(Number::class)) {
+            throw new LogicException('CastMode::Full needs the bcmath extension.');
+        }
+
         $this->castMode = $mode;
 
         return $this;
@@ -1674,13 +1680,13 @@ final class Select extends BuilderWhere
      * already set is narrowed to that one row; the offset is kept, so
      * offset(1)->first() reads the second row.
      *
-     * @return array<array-key, int|float|string|bool|DateTimeImmutable|null>|null The row, or null when nothing matched
-     * @throws LogicException                                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
-     * @throws InvalidArgumentException                                            When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
-     * @throws DatabaseConfigException                                             When the pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException                                         When the connection cannot be obtained
-     * @throws DatabaseException                                                   When the statement fails
-     * @throws UnexpectedValueException                                            When the driver returns a value outside the types it contracts to
+     * @return array<array-key, int|float|string|bool|DateTimeImmutable|Number|null>|null The row, or null when nothing matched
+     * @throws LogicException                                                             When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
+     * @throws InvalidArgumentException                                                   When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     * @throws DatabaseConfigException                                                    When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                                                When the connection cannot be obtained
+     * @throws DatabaseException                                                          When the statement fails
+     * @throws UnexpectedValueException                                                   When the driver returns a value outside the types it contracts to
      */
     public function first(): ?array
     {
@@ -1695,16 +1701,16 @@ final class Select extends BuilderWhere
      * limit is narrowed to one row and the offset is kept, so
      * offset(1)->value('name') reads the second row's name.
      *
-     * @param  string                                       $column Column to read
-     * @return int|float|string|bool|DateTimeImmutable|null Its value, or null when nothing matched
-     * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement is combined with others and a column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
-     * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException                  When the connection cannot be obtained
-     * @throws DatabaseException                            When the statement fails
-     * @throws UnexpectedValueException                     When the driver returns a value outside the types it contracts to
+     * @param  string                                              $column Column to read
+     * @return int|float|string|bool|DateTimeImmutable|Number|null Its value, or null when nothing matched
+     * @throws LogicException                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement is combined with others and a column is named with its table
+     * @throws InvalidArgumentException                            When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     * @throws DatabaseConfigException                             When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                         When the connection cannot be obtained
+     * @throws DatabaseException                                   When the statement fails
+     * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
-    public function value(string $column): int|float|string|bool|DateTimeImmutable|null
+    public function value(string $column): int|float|string|bool|DateTimeImmutable|Number|null
     {
         $this->requireReadableFromOutside('value', $column, false);
 
@@ -1722,13 +1728,13 @@ final class Select extends BuilderWhere
      *
      * The same rows execute() would return, without going through Result.
      *
-     * @return list<array<array-key, int|float|string|bool|DateTimeImmutable|null>> Rows in the order they were read
-     * @throws LogicException                                                       When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
-     * @throws InvalidArgumentException                                             When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
-     * @throws DatabaseConfigException                                              When the pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException                                          When the connection cannot be obtained
-     * @throws DatabaseException                                                    When the statement fails
-     * @throws UnexpectedValueException                                             When the driver returns a value outside the types it contracts to
+     * @return list<array<array-key, int|float|string|bool|DateTimeImmutable|Number|null>> Rows in the order they were read
+     * @throws LogicException                                                              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
+     * @throws InvalidArgumentException                                                    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     * @throws DatabaseConfigException                                                     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                                                 When the connection cannot be obtained
+     * @throws DatabaseException                                                           When the statement fails
+     * @throws UnexpectedValueException                                                    When the driver returns a value outside the types it contracts to
      */
     public function get(): array
     {
@@ -1845,26 +1851,26 @@ final class Select extends BuilderWhere
     /**
      * Add up one column over the rows this statement matches.
      *
-     * The value comes back the way the driver hands it over: MySQL and MariaDB
+     * The value arrives as any read of this statement does: MySQL and MariaDB
      * answer a SUM over an integer column with a DECIMAL, which PDO gives as a
-     * string, so a total wider than a PHP int keeps every digit. Nothing is
-     * converted here, for the reason Connection::lastInsertId() gives.
+     * string, so a total wider than a PHP int keeps every digit. Under
+     * CastMode::Full that DECIMAL arrives as a BcMath\Number.
      *
      * Which type that is can differ between servers when the expression holds
      * a placeholder: MariaDB decides at prepare time, before the parameter's
      * type is known, and answers with a float. What each server returns for
      * which shape is measured in the database guide.
      *
-     * @param  string|Expression                            $column What to add up: a column name, or an expression to total
-     * @return int|float|string|bool|DateTimeImmutable|null The total, or null when nothing matched
-     * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
-     * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException                  When the connection cannot be obtained
-     * @throws DatabaseException                            When the statement fails
-     * @throws UnexpectedValueException                     When the driver returns a value outside the types it contracts to
+     * @param  string|Expression                                   $column What to add up: a column name, or an expression to total
+     * @return int|float|string|bool|DateTimeImmutable|Number|null The total, or null when nothing matched
+     * @throws LogicException                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
+     * @throws InvalidArgumentException                            When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     * @throws DatabaseConfigException                             When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                         When the connection cannot be obtained
+     * @throws DatabaseException                                   When the statement fails
+     * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
-    public function sum(string|Expression $column): int|float|string|bool|DateTimeImmutable|null
+    public function sum(string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
     {
         return $this->aggregate('SUM', 'sum', $column);
     }
@@ -1876,16 +1882,16 @@ final class Select extends BuilderWhere
      * count, so the average is taken over the rows that have a value. The
      * result arrives as sum() describes.
      *
-     * @param  string|Expression                            $column What to average: a column name, or an expression to average
-     * @return int|float|string|bool|DateTimeImmutable|null The average, or null when nothing matched
-     * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
-     * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException                  When the connection cannot be obtained
-     * @throws DatabaseException                            When the statement fails
-     * @throws UnexpectedValueException                     When the driver returns a value outside the types it contracts to
+     * @param  string|Expression                                   $column What to average: a column name, or an expression to average
+     * @return int|float|string|bool|DateTimeImmutable|Number|null The average, or null when nothing matched
+     * @throws LogicException                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
+     * @throws InvalidArgumentException                            When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     * @throws DatabaseConfigException                             When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                         When the connection cannot be obtained
+     * @throws DatabaseException                                   When the statement fails
+     * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
-    public function avg(string|Expression $column): int|float|string|bool|DateTimeImmutable|null
+    public function avg(string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
     {
         return $this->aggregate('AVG', 'avg', $column);
     }
@@ -1897,16 +1903,16 @@ final class Select extends BuilderWhere
      * own, so a date column answers with a date and a text column with the
      * value that sorts first under the column's collation.
      *
-     * @param  string|Expression                            $column What to take the smallest of: a column name, or an expression
-     * @return int|float|string|bool|DateTimeImmutable|null The smallest value, or null when nothing matched
-     * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
-     * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException                  When the connection cannot be obtained
-     * @throws DatabaseException                            When the statement fails
-     * @throws UnexpectedValueException                     When the driver returns a value outside the types it contracts to
+     * @param  string|Expression                                   $column What to take the smallest of: a column name, or an expression
+     * @return int|float|string|bool|DateTimeImmutable|Number|null The smallest value, or null when nothing matched
+     * @throws LogicException                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
+     * @throws InvalidArgumentException                            When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     * @throws DatabaseConfigException                             When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                         When the connection cannot be obtained
+     * @throws DatabaseException                                   When the statement fails
+     * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
-    public function min(string|Expression $column): int|float|string|bool|DateTimeImmutable|null
+    public function min(string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
     {
         return $this->aggregate('MIN', 'min', $column);
     }
@@ -1916,16 +1922,16 @@ final class Select extends BuilderWhere
      *
      * The counterpart of min(), including how it keeps the column's type.
      *
-     * @param  string|Expression                            $column What to take the largest of: a column name, or an expression
-     * @return int|float|string|bool|DateTimeImmutable|null The largest value, or null when nothing matched
-     * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
-     * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException                  When the connection cannot be obtained
-     * @throws DatabaseException                            When the statement fails
-     * @throws UnexpectedValueException                     When the driver returns a value outside the types it contracts to
+     * @param  string|Expression                                   $column What to take the largest of: a column name, or an expression
+     * @return int|float|string|bool|DateTimeImmutable|Number|null The largest value, or null when nothing matched
+     * @throws LogicException                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
+     * @throws InvalidArgumentException                            When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
+     * @throws DatabaseConfigException                             When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                         When the connection cannot be obtained
+     * @throws DatabaseException                                   When the statement fails
+     * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
-    public function max(string|Expression $column): int|float|string|bool|DateTimeImmutable|null
+    public function max(string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
     {
         return $this->aggregate('MAX', 'max', $column);
     }
@@ -1952,22 +1958,22 @@ final class Select extends BuilderWhere
      * nothing in the answer saying so, the way count() reports what it could
      * take rather than what is there.
      *
-     * @param  string                                       $function SQL function to call, as it is written
-     * @param  string                                       $method   Name of the method being asked for
-     * @param  string|Expression                            $column   What to aggregate: a column name, or an expression
-     * @return int|float|string|bool|DateTimeImmutable|null Value the call produced, or null when nothing matched
-     * @throws LogicException                               When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
-     * @throws InvalidArgumentException                     When an identifier is malformed
-     * @throws DatabaseConfigException                      When the pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException                  When the connection cannot be obtained
-     * @throws DatabaseException                            When the statement fails
-     * @throws UnexpectedValueException                     When the driver returns a value outside the types it contracts to
+     * @param  string                                              $function SQL function to call, as it is written
+     * @param  string                                              $method   Name of the method being asked for
+     * @param  string|Expression                                   $column   What to aggregate: a column name, or an expression
+     * @return int|float|string|bool|DateTimeImmutable|Number|null Value the call produced, or null when nothing matched
+     * @throws LogicException                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
+     * @throws InvalidArgumentException                            When an identifier is malformed
+     * @throws DatabaseConfigException                             When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                         When the connection cannot be obtained
+     * @throws DatabaseException                                   When the statement fails
+     * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
     private function aggregate(
         string $function,
         string $method,
         string|Expression $column,
-    ): int|float|string|bool|DateTimeImmutable|null {
+    ): int|float|string|bool|DateTimeImmutable|Number|null {
         if (\is_string($column)) {
             $this->requireReadableFromOutside($method, $column, true);
         }
@@ -1992,15 +1998,15 @@ final class Select extends BuilderWhere
      * Result::toMap() does. The select list is replaced by the columns named
      * here, so a builder that names other columns does not send them.
      *
-     * @param  string                                                         $valueColumn Column whose values are returned
-     * @param  string|null                                                    $keyColumn   Column whose values key them, or null for a list
-     * @return array<array-key, int|float|string|bool|DateTimeImmutable|null> Values, keyed when a key column was given
-     * @throws LogicException                                                 When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement is combined with others and a column is named with its table
-     * @throws InvalidArgumentException                                       When an identifier is malformed, an aggregate carries DISTINCT, a sort order or a separator it does not take, or the two columns come back under one name
-     * @throws DatabaseConfigException                                        When the pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException                                    When the connection cannot be obtained
-     * @throws DatabaseException                                              When the statement fails
-     * @throws UnexpectedValueException                                       When the driver returns a value outside the types it contracts to, or the key column holds a value that cannot be an array key
+     * @param  string                                                                $valueColumn Column whose values are returned
+     * @param  string|null                                                           $keyColumn   Column whose values key them, or null for a list
+     * @return array<array-key, int|float|string|bool|DateTimeImmutable|Number|null> Values, keyed when a key column was given
+     * @throws LogicException                                                        When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement is combined with others and a column is named with its table
+     * @throws InvalidArgumentException                                              When an identifier is malformed, an aggregate carries DISTINCT, a sort order or a separator it does not take, or the two columns come back under one name
+     * @throws DatabaseConfigException                                               When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                                           When the connection cannot be obtained
+     * @throws DatabaseException                                                     When the statement fails
+     * @throws UnexpectedValueException                                              When the driver returns a value outside the types it contracts to, or the key column holds a value that cannot be an array key
      */
     public function pluck(string $valueColumn, ?string $keyColumn = null): array
     {
@@ -2244,10 +2250,10 @@ final class Select extends BuilderWhere
      * nothing to compare against and every later batch empty, so neither is
      * passed over quietly.
      *
-     * @param  array<array-key, int|float|string|bool|DateTimeImmutable|null> $row    Last row of the batch just walked
-     * @param  string                                                         $column Column being walked by
-     * @return int|float|string                                               Highest value the batch reached
-     * @throws UnexpectedValueException                                       When the column is absent from the row, or holds null
+     * @param  array<array-key, int|float|string|bool|DateTimeImmutable|Number|null> $row    Last row of the batch just walked
+     * @param  string                                                                $column Column being walked by
+     * @return int|float|string                                                      Highest value the batch reached
+     * @throws UnexpectedValueException                                              When the column is absent from the row, or holds null
      */
     private function valueWalked(array $row, string $column): int|float|string
     {
@@ -2280,7 +2286,7 @@ final class Select extends BuilderWhere
             throw new UnexpectedValueException(
                 'chunkById() walks by "' . $column . '", and the cast mode in effect turns it into '
                     . get_debug_type($value) . '. The walk binds this value into the statement that reads the'
-                    . ' next batch, so it has to be a number or a string. Walk by a column the casts leave'
+                    . ' next batch, so it has to be an int, a float or a string. Walk by a column the casts leave'
                     . ' alone, or read this statement under CastMode::Off.',
             );
         }

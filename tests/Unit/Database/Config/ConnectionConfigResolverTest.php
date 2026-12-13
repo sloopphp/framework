@@ -1720,6 +1720,18 @@ final class ConnectionConfigResolverTest extends TestCase
         );
     }
 
+    public function testValidatePoolAcceptsTheFullCasts(): void
+    {
+        $pool = ConnectionConfigResolver::validatePool('mydb', [
+            'driver'   => 'mysql',
+            'host'     => 'primary.example.com',
+            'database' => 'app',
+            'casts'    => CastMode::Full,
+        ]);
+
+        $this->assertSame(CastMode::Full, $pool->casts);
+    }
+
     public function testValidatePoolAcceptsCasts(): void
     {
         $pool = ConnectionConfigResolver::validatePool('mydb', [

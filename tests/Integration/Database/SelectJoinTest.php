@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Integration\Database;
 
+use BcMath\Number;
 use DateTimeImmutable;
 use Sloop\Database\Query\Expression;
 use Sloop\Tests\Support\TransactionalIntegrationTestCase;
@@ -59,9 +60,9 @@ final class SelectJoinTest extends TransactionalIntegrationTestCase
      * Read one column of every row the statement returns, as a comma separated
      * string so that the order and the nulls land in one assertion.
      *
-     * @param  list<array<array-key, int|float|string|bool|DateTimeImmutable|null>> $rows   Rows the statement read
-     * @param  string                                                               $column Column to read from each row
-     * @return string                                                               Values in the order they came back
+     * @param  list<array<array-key, int|float|string|bool|DateTimeImmutable|Number|null>> $rows   Rows the statement read
+     * @param  string                                                                      $column Column to read from each row
+     * @return string                                                                      Values in the order they came back
      */
     private static function column(array $rows, string $column): string
     {
