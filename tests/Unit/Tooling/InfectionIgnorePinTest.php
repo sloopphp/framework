@@ -224,7 +224,7 @@ final class InfectionIgnorePinTest extends TestCase
     }
 
     /**
-     * Describe why a pin no longer points at the line it was recorded against.
+     * Describe why a pin has to be read again against the line it was recorded against.
      *
      * A new line number is only suggested when exactly one line reads the
      * same, before and after. With more than one, the occurrence counted from
@@ -236,14 +236,15 @@ final class InfectionIgnorePinTest extends TestCase
      * @param  list<string>                              $lines    Source lines of the file, line endings stripped
      * @param  int                                       $start    First line of the method
      * @param  int                                       $end      Last line of the method
-     * @return string|null                               Reason the pin moved, or null when it still points at the recorded line
+     * @return string|null                               Why the pin has to be read again, or null when it still points at the recorded line
      */
     private function contentFailure(string $entry, array $recorded, array $lines, int $start, int $end): ?string
     {
         $pinned     = (int) substr($entry, (int) strrpos($entry, '::') + 2);
         $matches    = $this->sameTextLines($lines, $start, $end, $recorded['line']);
-        $occurrence = 'occurrence ' . ($recorded['nth'] + 1) . ' of ' . $recorded['count']
-            . ' lines reading `' . $recorded['line'] . '`';
+        $occurrence = ($recorded['count'] === 1 ? 'the only line'
+            : 'occurrence ' . ($recorded['nth'] + 1) . ' of ' . $recorded['count'] . ' lines')
+            . ' reading `' . $recorded['line'] . '`';
         if ($matches === []) {
             return $entry . ' was recorded against ' . $occurrence . ', and the method no longer holds any. '
                 . 'Re-read whether the ignore still holds, then update infection.json5 and infection-pins.json.';
@@ -260,7 +261,8 @@ final class InfectionIgnorePinTest extends TestCase
         }
 
         return $entry . ' was recorded against ' . $occurrence . ', and the method now has '
-            . \count($matches) . ', at lines ' . implode(', ', $matches) . '. Read which one the ignore is meant '
+            . \count($matches) . (\count($matches) === 1 ? ', at line ' : ', at lines ')
+            . implode(', ', $matches) . '. Read which one the ignore is meant '
             . 'for and whether it still holds, then update the line number, nth and count in infection.json5 and '
             . 'infection-pins.json.';
     }
@@ -270,7 +272,7 @@ final class InfectionIgnorePinTest extends TestCase
      *
      * @param  string                                    $entry    An entry that isCheckablePin() accepted and pinFailure() passed
      * @param  array{line: string, nth: int, count: int} $recorded What the entry was recorded to point at
-     * @return string|null                               Reason the pin moved, or null when it still points at the recorded line
+     * @return string|null                               Why the pin has to be read again, or null when it still points at the recorded line
      */
     private function pinContentFailure(string $entry, array $recorded): ?string
     {
@@ -353,7 +355,7 @@ final class InfectionIgnorePinTest extends TestCase
         // that text come before it in the method, and how many there are in
         // all, so landing on a line that reads the same is caught too, and so
         // is adding or removing such a line anywhere in the method. One kind of
-        // edit can pass unseen: one line reading the same added and another
+        // edit can pass unseen: lines reading the same added and as many
         // removed together, which leaves the count where it was while the
         // pinned position may now hold a different line reading the same.
         $pins     = $this->linePins();
@@ -412,7 +414,7 @@ final class InfectionIgnorePinTest extends TestCase
         // one, and the candidates are listed instead.
         $inside = [...\array_slice($original, 0, 3), '        $key++;', ...\array_slice($original, 3)];
         self::assertSame(
-            $single . ' was recorded against occurrence 1 of 1 lines reading `return $key;`, which now sits at '
+            $single . ' was recorded against the only line reading `return $key;`, which now sits at '
             . 'line 7. Move the pin there in infection.json5 and infection-pins.json.',
             $this->contentFailure($single, $alone, $inside, 2, 8),
         );
@@ -436,6 +438,16 @@ final class InfectionIgnorePinTest extends TestCase
         );
         self::assertSame($recount('2, at lines 3, 4'), $this->contentFailure($entry, $recorded, $removed, 2, 6));
 
+        // One line reading the same before the edit but two after: the line
+        // to move to is no longer the only candidate, so none is suggested.
+        $doubled = [...\array_slice($original, 0, 3), '        return $key;', ...\array_slice($original, 3)];
+        self::assertSame(
+            $single . ' was recorded against the only line reading `return $key;`, and the method now has 2, at '
+            . 'lines 4, 7. Read which one the ignore is meant for and whether it still holds, then update the line '
+            . 'number, nth and count in infection.json5 and infection-pins.json.',
+            $this->contentFailure($single, $alone, $doubled, 2, 8),
+        );
+
         // Indentation and a carriage return do not count as a change.
         $reindented = [...\array_slice($original, 0, 4), "\treturn null;\r", ...\array_slice($original, 5)];
         self::assertNull($this->contentFailure($entry, $recorded, $reindented, 2, 7));
@@ -452,13 +464,13 @@ final class InfectionIgnorePinTest extends TestCase
         // One of the two removed: the other one now sits where the run began.
         $removedTwin = [...\array_slice($original, 0, 3), ...\array_slice($original, 4)];
         self::assertSame(
-            $recount('1, at lines 4'),
+            $recount('1, at line 4'),
             $this->contentFailure($entry, $recorded, $removedTwin, 2, 6),
         );
 
         // The pinned line itself rewritten.
         $rewritten = [...\array_slice($original, 0, 4), '        return 0;', ...\array_slice($original, 5)];
-        self::assertSame($recount('1, at lines 4'), $this->contentFailure($entry, $recorded, $rewritten, 2, 7));
+        self::assertSame($recount('1, at line 4'), $this->contentFailure($entry, $recorded, $rewritten, 2, 7));
 
         // A line reading the same added below the pin. The pin still holds,
         // but which line it is meant for is asked again rather than guessed.
@@ -482,12 +494,11 @@ final class InfectionIgnorePinTest extends TestCase
             $this->contentFailure($entry, $recorded, $gone, 2, 7),
         );
 
-        // The kind of edit that can pass unseen: one line reading the same
-        // added and another removed together keeps the count. Here the line
-        // added above the pin comes with the pinned line removed, and line 5,
-        // the second occurrence from the top, is now the line that used to be
-        // the first. Removing a line reading the same other than the pinned
-        // one can do the same when more than two read alike.
+        // The kind of edit that can pass unseen: lines reading the same added
+        // and as many removed together keep the count. Here the line added
+        // above the pin comes with the pinned line removed, and line 5, the
+        // second occurrence from the top, is now the line that used to be the
+        // first. Removing another line reading the same instead can do the same.
         $swapped = [
             ...\array_slice($original, 0, 3),
             '        return null;',
@@ -513,7 +524,7 @@ final class InfectionIgnorePinTest extends TestCase
 
         self::assertNull($this->pinContentFailure($entry, ['line' => $header, 'nth' => 0, 'count' => 1]));
         self::assertStringContainsString(
-            'now has 1, at lines ' . $line . '.',
+            'now has 1, at line ' . $line . '.',
             (string) $this->pinContentFailure($entry, ['line' => $header, 'nth' => 0, 'count' => 2]),
         );
         self::assertStringContainsString(
