@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sloop\Database\Exception;
 
 use PDOException;
+use SensitiveParameter;
 
 /**
  * Map PDOException instances to sloop-specific database exception classes.
@@ -62,6 +63,7 @@ final class ExceptionFactory
         PDOException $e,
         string $connectionName = '',
         string $sql = '',
+        #[SensitiveParameter]
         array $bindings = [],
     ): DatabaseException {
         $errorInfo  = $e->errorInfo ?? null;
@@ -98,6 +100,7 @@ final class ExceptionFactory
         PDOException $e,
         string $message,
         string $sql,
+        #[SensitiveParameter]
         array $bindings,
         string $connectionName,
         ?string $sqlState,
