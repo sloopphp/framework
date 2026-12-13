@@ -16,6 +16,7 @@ use PDOStatement;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use SensitiveParameter;
+use SensitiveParameterValue;
 use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\DatabaseException;
 use Sloop\Database\Exception\DeadlockException;
@@ -97,6 +98,8 @@ final class Connection
 
     /**
      * Whether query exceptions carry placeholders instead of the bound values.
+     *
+     * @var bool
      */
     private bool $redactsExceptionBindings = false;
 
@@ -340,8 +343,11 @@ final class Connection
         }
 
         if ($atomicBatch && !$this->pdo->inTransaction()) {
+            // A closure's captured variables can be dumped out of the trace, so the rows go in sealed.
+            $sealed = new SensitiveParameterValue($rows);
+
             return $this->transaction(
-                static fn (self $connection): int => $connection->writeChunks($table, $rows, $chunkSize, $onProgress),
+                static fn (self $connection): int => $connection->writeChunks($table, $sealed->getValue(), $chunkSize, $onProgress),
             );
         }
 
@@ -572,7 +578,7 @@ final class Connection
     public static function open(
         string $dsn,
         ?string $username = null,
-        #[\SensitiveParameter]
+        #[SensitiveParameter]
         ?string $password = null,
         array $options = [],
         string $connectionName = '',

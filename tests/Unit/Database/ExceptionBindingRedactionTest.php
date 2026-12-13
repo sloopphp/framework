@@ -7,10 +7,14 @@ namespace Sloop\Tests\Unit\Database;
 use Closure;
 use PDO;
 use Pdo\Sqlite;
+use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionFunction;
+use SensitiveParameterValue;
 use Sloop\Database\Connection;
 use Sloop\Database\Exception\QueryException;
+use Sloop\Database\Query\Expression;
 use Sloop\Tests\Support\ThrowsAssertions;
 
 final class ExceptionBindingRedactionTest extends TestCase
@@ -44,19 +48,33 @@ final class ExceptionBindingRedactionTest extends TestCase
         ini_set('zend.exception_ignore_args', (string) $this->ignoreArgs);
     }
 
-    private function containsSecret(mixed $value): bool
+    private function holdsSecret(mixed $value, int $depth = 0): bool
     {
-        if (\is_array($value)) {
-            foreach ($value as $item) {
-                if ($this->containsSecret($item)) {
-                    return true;
-                }
-            }
+        if (\is_string($value)) {
+            return str_contains($value, self::SECRET);
+        }
 
+        // A dumper shows nothing of a SensitiveParameterValue, though the property is there.
+        // The depth limit stops the walk in an object graph that refers back to itself;
+        // anything nested deeper than that is not looked at.
+        if ($value instanceof SensitiveParameterValue || $depth > 8) {
             return false;
         }
 
-        return $value === self::SECRET;
+        // A closure keeps what it captured where an array cast does not reach.
+        $members = match (true) {
+            $value instanceof Closure => new ReflectionFunction($value)->getStaticVariables(),
+            \is_array($value), \is_object($value) => (array) $value,
+            default => [],
+        };
+
+        foreach ($members as $member) {
+            if ($this->holdsSecret($member, $depth + 1)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -78,6 +96,36 @@ final class ExceptionBindingRedactionTest extends TestCase
 
         yield 'chunked insert' => [
             static fn (Connection $connection): mixed => $connection->insertChunked('users', [['name' => self::SECRET]], 10),
+            [self::SECRET],
+            ['[redacted]'],
+        ];
+
+        yield 'chunked insert without an atomic batch' => [
+            static fn (Connection $connection): mixed => $connection->insertChunked('users', [['name' => self::SECRET]], 10, false),
+            [self::SECRET],
+            ['[redacted]'],
+        ];
+
+        yield 'insert builder' => [
+            static fn (Connection $connection): mixed => $connection->insert('users')->values([['name' => self::SECRET]])->execute(),
+            [self::SECRET],
+            ['[redacted]'],
+        ];
+
+        foreach (['sum', 'avg', 'min', 'max'] as $aggregate) {
+            yield $aggregate . ' over an expression' => [
+                static fn (Connection $connection): mixed => $connection->select()->from('missing')->{$aggregate}(Expression::of('?', [self::SECRET])),
+                [self::SECRET],
+                ['[redacted]'],
+            ];
+        }
+
+        yield 'second page of chunkById' => [
+            static fn (Connection $connection): mixed => $connection->select()->from('users')->chunkById(1, static function () use ($connection): bool {
+                $connection->statement('DROP TABLE users');
+
+                return true;
+            }, 'name'),
             [self::SECRET],
             ['[redacted]'],
         ];
@@ -130,7 +178,8 @@ final class ExceptionBindingRedactionTest extends TestCase
 
             foreach ($frame['args'] ?? [] as $argument) {
                 $arguments[] = $argument;
-                if ($this->containsSecret($argument)) {
+                // The chained PDOException is left as PDO built it (only Sloop's own arguments are covered).
+                if (!$argument instanceof PDOException && $this->holdsSecret($argument)) {
                     $leaking[] = $frame['function'];
                 }
             }

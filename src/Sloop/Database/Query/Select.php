@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
+use SensitiveParameter;
 use Sloop\Database\CastMode;
 use Sloop\Database\ConnectionRoute;
 use Sloop\Database\Exception\DatabaseConfigException;
@@ -1638,9 +1639,11 @@ final class Select extends BuilderWhere
      * @throws UnexpectedValueException                                                              When the driver returns a value outside the types it contracts to
      */
     private function runReading(
+        #[SensitiveParameter]
         ?array $columns,
         ?int $limit,
         ?int $offset,
+        #[SensitiveParameter]
         ?WherePart $alsoWhere = null,
         ?Order $thenBy = null,
         bool $overGroups = false,
@@ -1881,7 +1884,7 @@ final class Select extends BuilderWhere
      * @throws DatabaseException                                   When the statement fails
      * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
-    public function sum(string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
+    public function sum(#[SensitiveParameter] string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
     {
         return $this->aggregate('SUM', 'sum', $column);
     }
@@ -1902,7 +1905,7 @@ final class Select extends BuilderWhere
      * @throws DatabaseException                                   When the statement fails
      * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
-    public function avg(string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
+    public function avg(#[SensitiveParameter] string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
     {
         return $this->aggregate('AVG', 'avg', $column);
     }
@@ -1923,7 +1926,7 @@ final class Select extends BuilderWhere
      * @throws DatabaseException                                   When the statement fails
      * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
-    public function min(string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
+    public function min(#[SensitiveParameter] string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
     {
         return $this->aggregate('MIN', 'min', $column);
     }
@@ -1942,7 +1945,7 @@ final class Select extends BuilderWhere
      * @throws DatabaseException                                   When the statement fails
      * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
      */
-    public function max(string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
+    public function max(#[SensitiveParameter] string|Expression $column): int|float|string|bool|DateTimeImmutable|Number|null
     {
         return $this->aggregate('MAX', 'max', $column);
     }
@@ -1983,6 +1986,7 @@ final class Select extends BuilderWhere
     private function aggregate(
         string $function,
         string $method,
+        #[SensitiveParameter]
         string|Expression $column,
     ): int|float|string|bool|DateTimeImmutable|Number|null {
         if (\is_string($column)) {

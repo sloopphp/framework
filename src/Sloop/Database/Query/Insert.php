@@ -7,6 +7,7 @@ namespace Sloop\Database\Query;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
+use SensitiveParameter;
 use Sloop\Database\Connection;
 use Sloop\Database\ConnectionRoute;
 use Sloop\Database\Exception\DatabaseConfigException;
@@ -345,7 +346,7 @@ final class Insert extends Builder
      * @return int|string        Id of the first row inserted, or 0 when there is none to report
      * @throws DatabaseException When the statement fails, or a persistent connection carries a residual transaction that cannot be rolled back
      */
-    private function runOn(Connection $connection, CompiledSql $compiled): int|string
+    private function runOn(Connection $connection, #[SensitiveParameter] CompiledSql $compiled): int|string
     {
         $connection->statement($compiled->sql, $compiled->bindings);
 
