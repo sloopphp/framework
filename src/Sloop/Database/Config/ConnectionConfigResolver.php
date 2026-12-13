@@ -674,7 +674,7 @@ final class ConnectionConfigResolver
      * @param  string                  $name   Pool name for error messages
      * @param  array<array-key, mixed> $config Pool config array
      * @return CastMode|null           The configured mode, or null when the key is absent
-     * @throws DatabaseConfigException When the value is not a CastMode case
+     * @throws DatabaseConfigException When the value is not a CastMode case, or is CastMode::Full without the bcmath extension
      */
     private static function extractOptionalCastMode(string $name, array $config): ?CastMode
     {

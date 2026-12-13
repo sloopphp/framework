@@ -477,10 +477,9 @@
                 // Connection::castForColumn returns early when the driver
                 // reports no native type for the column. Falling through
                 // compares that missing type against DATE, DATETIME,
-                // TIMESTAMP and TINY, and null matches none of them, so the
-                // method reaches its closing return null with the same
-                // answer. Checked by hand over the ten metadata shapes the
-                // suite uses, across all three presets: 30 of 30 agree.
+                // TIMESTAMP, TINY and NEWDECIMAL, and null matches none of
+                // them, so the method reaches its closing return null with
+                // the same answer under every preset.
                 // Pinned to the line because the method's other return is
                 // killable.
                 "Sloop\\Database\\Connection::castForColumn::731",

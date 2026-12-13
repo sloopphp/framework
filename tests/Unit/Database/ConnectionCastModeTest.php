@@ -480,7 +480,7 @@ final class ConnectionCastModeTest extends TestCase
         $this->assertSame(
             'chunkById() walks by "id", and the cast mode in effect turns it into DateTimeImmutable.'
                 . ' The walk binds this value into the statement that reads the next batch, so it has to be'
-                . ' a number or a string. Walk by a column the casts leave alone, or read this statement'
+                . ' an int, a float or a string. Walk by a column the casts leave alone, or read this statement'
                 . ' under CastMode::Off.',
             $e->getMessage(),
         );

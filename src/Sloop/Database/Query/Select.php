@@ -1851,10 +1851,10 @@ final class Select extends BuilderWhere
     /**
      * Add up one column over the rows this statement matches.
      *
-     * The value comes back the way the driver hands it over: MySQL and MariaDB
+     * The value arrives as any read of this statement does: MySQL and MariaDB
      * answer a SUM over an integer column with a DECIMAL, which PDO gives as a
-     * string, so a total wider than a PHP int keeps every digit. Nothing is
-     * converted here, for the reason Connection::lastInsertId() gives.
+     * string, so a total wider than a PHP int keeps every digit. Under
+     * CastMode::Full that DECIMAL arrives as a BcMath\Number.
      *
      * Which type that is can differ between servers when the expression holds
      * a placeholder: MariaDB decides at prepare time, before the parameter's
@@ -2286,7 +2286,7 @@ final class Select extends BuilderWhere
             throw new UnexpectedValueException(
                 'chunkById() walks by "' . $column . '", and the cast mode in effect turns it into '
                     . get_debug_type($value) . '. The walk binds this value into the statement that reads the'
-                    . ' next batch, so it has to be a number or a string. Walk by a column the casts leave'
+                    . ' next batch, so it has to be an int, a float or a string. Walk by a column the casts leave'
                     . ' alone, or read this statement under CastMode::Off.',
             );
         }
