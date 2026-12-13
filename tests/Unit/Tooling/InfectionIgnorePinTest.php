@@ -162,6 +162,11 @@ final class InfectionIgnorePinTest extends TestCase
             self::fail('Could not read ' . self::RECORDED);
         }
 
+        $duplicates = $this->duplicateKeys($contents);
+        if ($duplicates !== []) {
+            self::fail('infection-pins.json records ' . implode(', ', $duplicates) . ' more than once.');
+        }
+
         $document = json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
         $pins     = \is_array($document) ? $document['pins'] ?? null : null;
         if (!\is_array($pins)) {
@@ -179,6 +184,23 @@ final class InfectionIgnorePinTest extends TestCase
         }
 
         return $recorded;
+    }
+
+    /**
+     * List the entries that appear as a key more than once in the record file.
+     *
+     * json_decode() keeps the last of two equal keys without a word, so a
+     * record written twice would otherwise be checked only in its last form.
+     *
+     * @param  string       $contents Raw text of infection-pins.json
+     * @return list<string> Entries recorded more than once
+     */
+    private function duplicateKeys(string $contents): array
+    {
+        preg_match_all('/"([^"\n]+::[^"\n]+::[^"\n]+)"\s*:/', $contents, $matches);
+        $counts = array_count_values($matches[1]);
+
+        return array_keys(array_filter($counts, static fn (int $count): bool => $count > 1));
     }
 
     /**
@@ -257,7 +279,7 @@ final class InfectionIgnorePinTest extends TestCase
 
         if ($sameCount && $recorded['count'] === 1) {
             return $entry . ' was recorded against ' . $occurrence . ', which now sits at line ' . $matches[0]
-                . '. Move the pin there in infection.json5 and infection-pins.json.';
+                . '. If that is the line the ignore is meant for, move the pin there in infection.json5 and infection-pins.json.';
         }
 
         return $entry . ' was recorded against ' . $occurrence . ', and the method now has '
@@ -415,7 +437,7 @@ final class InfectionIgnorePinTest extends TestCase
         $inside = [...\array_slice($original, 0, 3), '        $key++;', ...\array_slice($original, 3)];
         self::assertSame(
             $single . ' was recorded against the only line reading `return $key;`, which now sits at '
-            . 'line 7. Move the pin there in infection.json5 and infection-pins.json.',
+            . 'line 7. If that is the line the ignore is meant for, move the pin there in infection.json5 and infection-pins.json.',
             $this->contentFailure($single, $alone, $inside, 2, 8),
         );
         self::assertSame('return null;', trim($inside[4]));
@@ -495,18 +517,32 @@ final class InfectionIgnorePinTest extends TestCase
         );
 
         // The kind of edit that can pass unseen: lines reading the same added
-        // and as many removed together keep the count. Here the line added
-        // above the pin comes with the pinned line removed, and line 5, the
-        // second occurrence from the top, is now the line that used to be the
-        // first.
-        $swapped = [
-            ...\array_slice($original, 0, 3),
+        // and as many removed together keep the count. Here a line separates
+        // the two `return null;` and the pin is line 6, the second. The first
+        // is removed and a new one is added below the pin, so line 6 still
+        // reads `return null;` as the second occurrence, but it is the new
+        // line, and the pinned one now sits at line 5.
+        $apart    = [
+            '',
+            '    private function find(int $key): ?int',
+            '    {',
             '        return null;',
-            ...\array_slice($original, 3, 1),
-            ...\array_slice($original, 5),
+            '        $key++;',
+            '        return null;',
+            '        return $key;',
+            '    }',
         ];
-        self::assertSame('return null;', trim($swapped[4]));
-        self::assertNull($this->contentFailure($entry, $recorded, $swapped, 2, 7));
+        $swapped  = [
+            ...\array_slice($apart, 0, 3),
+            '        $key++;',
+            '        return null;',
+            '        return null;',
+            ...\array_slice($apart, 6),
+        ];
+        $pinApart = 'Acme\\Thing::find::6';
+        self::assertNotSame($apart, $swapped);
+        self::assertNull($this->contentFailure($pinApart, $recorded, $apart, 2, 8));
+        self::assertNull($this->contentFailure($pinApart, $recorded, $swapped, 2, 8));
     }
 
     public function testTheContentCheckReadsTheMethodFromTheSource(): void
@@ -547,6 +583,17 @@ final class InfectionIgnorePinTest extends TestCase
         self::assertNull($this->recordedLine(['line' => 'x', 'nth' => -1, 'count' => 1]));
         // nth counts from 0, so it must stay below count.
         self::assertNull($this->recordedLine(['line' => 'x', 'nth' => 1, 'count' => 1]));
+    }
+
+    public function testARecordWrittenTwiceIsReported(): void
+    {
+        $once  = '{"pins": {"A\\\\B::c::1": {"line": "x", "nth": 0, "count": 1}}}';
+        $twice = '{"pins": {"A\\\\B::c::1": {"line": "x", "nth": 0, "count": 1}, '
+            . '"A\\\\B::c::1": {"line": "y", "nth": 0, "count": 1}}}';
+
+        self::assertSame([], $this->duplicateKeys($once));
+        self::assertSame(['A\\\\B::c::1'], $this->duplicateKeys($twice));
+        self::assertSame([], $this->duplicateKeys((string) file_get_contents(self::RECORDED)));
     }
 
     public function testEveryPinNeedsARecordAndEveryRecordAPin(): void
