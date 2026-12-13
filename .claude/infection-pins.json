@@ -1,0 +1,220 @@
+{
+    "note": "What each line pinned ignore entry of infection.json5 points at: the trimmed source line, how many lines with the same text come before it in the same method (nth, from 0), and how many lines in the method read the same (count). tests/Unit/Tooling/InfectionIgnorePinTest.php fails when a pin no longer points at this line or the count changed. When the code only moved, change the line number in infection.json5 and the key here; otherwise re-read which line the ignore is meant for, whether it still holds, and update the entry.",
+    "pins": {
+        "Sloop\\Database\\Query\\WindowFrame::offset::86": {
+            "line": "$offset < 0   => substr((string) $offset, 1) . ' PRECEDING',",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Http\\Middleware\\CsrfMiddleware::__construct::80": {
+            "line": "$trusted[Origin::serialize(Origin::configured($trustedOrigin, false))] = true;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Http\\Middleware\\CorsMiddleware::__construct::99": {
+            "line": "$origins[Origin::serialize(Origin::configured($origin, false))] = true;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Validation\\CharSetPattern::braced::146": {
+            "line": "$codePoint = (int) hexdec($inside);",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Validation\\StringRule::clusters::742": {
+            "line": "if (!\\is_string($cluster) || $cluster === '' || !\\is_int($next)) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Validation\\TimeRule::coerce::234": {
+            "line": "if ($parsed === false || DateTimeImmutable::getLastErrors() !== false) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Encryption\\Encryptor::openCbc::258": {
+            "line": "if ($ciphertextLength < self::BLOCK_BYTES || $ciphertextLength % self::BLOCK_BYTES !== 0) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Query\\Expression::elt::108": {
+            "line": "$positionSql      = $position instanceof self ? $position->sql : (string) $position;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1398": {
+            "line": "static fn (int $maxLength): string|false => file_get_contents('php://input', false, null, 0, $maxLength),",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Validation\\CombiningRun::segmentHolds::267": {
+            "line": "foreach (mb_str_split($segment, 1, 'UTF-8') as $char) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Http\\Middleware\\Origin::writeIpv6::149": {
+            "line": "for ($zeros = 8; $zeros > 1; $zeros--) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Validation\\StringRule::email::464": {
+            "line": "return $at !== false && checkdnsrr(substr($value, $at + 1), 'MX');",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Connection::transaction::1176": {
+            "line": "int $backoffMs = 0,",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Query\\Expression::placeholders::757": {
+            "line": "return implode(', ', array_fill(0, $count, '?'));",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Error\\SloopException::__construct::62": {
+            "line": "int $statusCode = 0,",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Connection::setCastMode::433": {
+            "line": "if ($mode === CastMode::Full && !class_exists(Number::class)) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Connection::query::593": {
+            "line": "if ($casts === CastMode::Full && !class_exists(Number::class)) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::692": {
+            "line": "if ($value === CastMode::Full && !class_exists(Number::class)) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Query\\Select::castMode::918": {
+            "line": "if ($mode === CastMode::Full && !class_exists(Number::class)) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Validation\\LimitInFrame::in::71": {
+            "line": "if ($this->limit === $limit && $this->zone === $zoneName && $this->aligned !== null) {",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Validation\\NumberParser::float::52": {
+            "line": "return (float) $value;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Foundation\\Application::respond::362": {
+            "line": "return $this->withSecurityHeaders($serverRequest ?? new ServerRequest('GET', '/'), $this->renderException($e));",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Http\\Middleware\\Origin::isCanonicalHost::127": {
+            "line": "return preg_match('/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\\.?$/D', $host) === 1;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Support\\Str::snake::57": {
+            "line": "$cacheKey = $value . $delimiter;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Encryption\\Encryptor::openCbc::259": {
+            "line": "return false;",
+            "nth": 0,
+            "count": 2
+        },
+        "Sloop\\Encryption\\Base64Url::decode::34": {
+            "line": "return false;",
+            "nth": 0,
+            "count": 2
+        },
+        "Sloop\\Validation\\DistinctValues::normalize::121": {
+            "line": "return [$value];",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Http\\RouteRequestHandler::routeValue::367": {
+            "line": "return null;",
+            "nth": 0,
+            "count": 2
+        },
+        "Sloop\\Validation\\StringRule::countListedKinds::692": {
+            "line": "return 0;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Validation\\CombiningRun::edge::289": {
+            "line": "return self::$edges[$char];",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Validation\\LimitInFrame::in::72": {
+            "line": "return $this->aligned;",
+            "nth": 0,
+            "count": 2
+        },
+        "Sloop\\Validation\\CombiningRun::allows::240": {
+            "line": "return false;",
+            "nth": 1,
+            "count": 4
+        },
+        "Sloop\\Database\\ConnectionManager::resolvePool::704": {
+            "line": "return $this->pools[$name];",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Connection::castRow::761": {
+            "line": "return $row;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Connection::castForColumn::731": {
+            "line": "return null;",
+            "nth": 0,
+            "count": 2
+        },
+        "Sloop\\Foundation\\Application::dispatchRoute::291": {
+            "line": "return $finalHandler->handle($request);",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Http\\Middleware\\TracingMiddleware::extractParent::111": {
+            "line": "return null;",
+            "nth": 0,
+            "count": 3
+        },
+        "Sloop\\Log\\LogManager::resolveChannelProcessors::245": {
+            "line": "return [];",
+            "nth": 1,
+            "count": 2
+        },
+        "Sloop\\Support\\Arr::last::181": {
+            "line": "return end($array);",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Foundation\\Path::join::210": {
+            "line": "return $base;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Foundation\\Path::join::216": {
+            "line": "$normalized = DIRECTORY_SEPARATOR === '\\\\' ? str_replace('\\\\', '/', $path) : $path;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Query\\Select::compileReading::1250": {
+            "line": "orders:       $thenBy === null ? $this->orders : [...$this->orders, $thenBy],",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Database\\Query\\Select::compileOverUnion::1366": {
+            "line": "orders:       $thenBy === null ? $this->orders : [...$this->orders, $thenBy],",
+            "nth": 0,
+            "count": 1
+        }
+    }
+}
