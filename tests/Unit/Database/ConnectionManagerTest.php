@@ -2278,6 +2278,33 @@ final class ConnectionManagerTest extends TestCase
         $this->assertSame(['[redacted]'], $e->bindings);
     }
 
+    public function testExceptionBindingsKeepTheirValuesWhenThePoolLeavesLogBindingsOut(): void
+    {
+        $factory = new ScriptedConnectionFactory();
+        $factory->expectSuccess('primary.internal', 0, Connection::open('sqlite::memory:'));
+
+        $manager = new ConnectionManager(
+            defaultName: 'master',
+            configs: [
+                'master' => [
+                    'driver'   => 'mysql',
+                    'host'     => 'primary.internal',
+                    'database' => 'app',
+                ],
+            ],
+            factory: $factory,
+            replicaSelectors: new ReplicaSelectorRegistry(['random' => $this->selector]),
+            deadCache: $this->deadCache,
+        );
+
+        $e = $this->assertThrows(
+            QueryException::class,
+            static fn () => $manager->connection()->query('SELECT * FROM missing WHERE name = ?', ['secret']),
+        );
+
+        $this->assertSame(['secret'], $e->bindings);
+    }
+
     public function testExceptionBindingsAreRedactedOnAReplicaWhenThePoolTurnsLogBindingsOff(): void
     {
         $factory = new ScriptedConnectionFactory();
