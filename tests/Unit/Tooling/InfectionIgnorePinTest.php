@@ -12,6 +12,8 @@ final class InfectionIgnorePinTest extends TestCase
 {
     private const string CONFIG = __DIR__ . '/../../../infection.json5';
 
+    private const string RECORDED = __DIR__ . '/../../../.claude/infection-pins.json';
+
     /**
      * Characters fnmatch() treats as wildcards under FNM_NOESCAPE.
      *
@@ -148,6 +150,160 @@ final class InfectionIgnorePinTest extends TestCase
         return null;
     }
 
+    /**
+     * Read what every line pin was recorded to point at.
+     *
+     * @return array<string, array{line: string, nth: int}> Recorded line keyed by entry
+     */
+    private function recordedLines(): array
+    {
+        $contents = file_get_contents(self::RECORDED);
+        if ($contents === false) {
+            self::fail('Could not read ' . self::RECORDED);
+        }
+
+        $document = json_decode($contents, true, flags: JSON_THROW_ON_ERROR);
+        $pins     = \is_array($document) ? $document['pins'] ?? null : null;
+        if (!\is_array($pins)) {
+            self::fail('infection-pins.json has no pins object.');
+        }
+
+        $recorded = [];
+        foreach ($pins as $entry => $line) {
+            $recorded[(string) $entry] = $this->recordedLine((string) $entry, $line);
+        }
+
+        return $recorded;
+    }
+
+    /**
+     * Read one record of infection-pins.json.
+     *
+     * @param  string                        $entry Entry the record belongs to
+     * @param  mixed                         $line  Decoded record
+     * @return array{line: string, nth: int} The recorded line and its position among lines that read the same
+     */
+    private function recordedLine(string $entry, mixed $line): array
+    {
+        $text = \is_array($line) ? $line['line'] ?? null : null;
+        $nth  = \is_array($line) ? $line['nth'] ?? null : null;
+        if (!\is_string($text) || !\is_int($nth) || $nth < 0) {
+            self::fail('infection-pins.json holds a malformed record for ' . $entry . '.');
+        }
+
+        return ['line' => $text, 'nth' => $nth];
+    }
+
+    /**
+     * Find where the recorded line of a pin now sits inside its method.
+     *
+     * Lines are compared trimmed, so indentation and a carriage return left by
+     * a checkout with CRLF endings do not count as a change.
+     *
+     * @param  list<string> $lines Source lines of the file, line endings stripped
+     * @param  int          $start First line of the method
+     * @param  int          $end   Last line of the method
+     * @param  string       $text  Recorded line, trimmed
+     * @param  int          $nth   How many lines with the same text precede it in the method
+     * @return int|null     Line number of the recorded line, or null when the method no longer holds it
+     */
+    private function recordedLineNumber(array $lines, int $start, int $end, string $text, int $nth): ?int
+    {
+        $seen = 0;
+        for ($number = $start; $number <= $end; $number++) {
+            if (trim($lines[$number - 1] ?? '') !== $text) {
+                continue;
+            }
+
+            if ($seen === $nth) {
+                return $number;
+            }
+
+            $seen++;
+        }
+
+        return null;
+    }
+
+    /**
+     * Describe why a pin no longer points at the line it was recorded against.
+     *
+     * @param  string                        $entry    An entry that isCheckablePin() accepted
+     * @param  array{line: string, nth: int} $recorded What the entry was recorded to point at
+     * @param  list<string>                  $lines    Source lines of the file, line endings stripped
+     * @param  int                           $start    First line of the method
+     * @param  int                           $end      Last line of the method
+     * @return string|null                   Reason the pin moved, or null when it still points at the recorded line
+     */
+    private function contentFailure(string $entry, array $recorded, array $lines, int $start, int $end): ?string
+    {
+        $pinned = (int) substr($entry, (int) strrpos($entry, '::') + 2);
+        $now    = $this->recordedLineNumber($lines, $start, $end, $recorded['line'], $recorded['nth']);
+        if ($now === $pinned) {
+            return null;
+        }
+
+        $occurrence = 'occurrence ' . ($recorded['nth'] + 1) . ' of `' . $recorded['line'] . '`';
+        if ($now === null) {
+            return $entry . ' was recorded against ' . $occurrence . ', which the method no longer holds. '
+                . 'Re-read whether the ignore still holds, then update infection.json5 and infection-pins.json.';
+        }
+
+        return $entry . ' was recorded against ' . $occurrence . ', which now sits at line ' . $now
+            . '. Move the pin there in infection.json5 and infection-pins.json.';
+    }
+
+    /**
+     * Compare a pin with what it was recorded to point at, reading its method from the source.
+     *
+     * @param  string                        $entry    An entry that isCheckablePin() accepted and pinFailure() passed
+     * @param  array{line: string, nth: int} $recorded What the entry was recorded to point at
+     * @return string|null                   Reason the pin moved, or null when it still points at the recorded line
+     */
+    private function pinContentFailure(string $entry, array $recorded): ?string
+    {
+        [$class, $method] = explode('::', $entry);
+        if (!method_exists($class, $method)) {
+            return $entry . ' names a method that does not exist.';
+        }
+
+        $reflection = new ReflectionMethod($class, $method);
+        $file       = $reflection->getFileName();
+        $start      = $reflection->getStartLine();
+        $end        = $reflection->getEndLine();
+        if ($file === false || $start === false || $end === false) {
+            return $entry . ' names a method with no source location, so no line can be checked.';
+        }
+
+        $lines = file($file, FILE_IGNORE_NEW_LINES);
+        if ($lines === false) {
+            return 'Could not read ' . $file . '.';
+        }
+
+        return $this->contentFailure($entry, $recorded, $lines, $start, $end);
+    }
+
+    /**
+     * List the pins that have no record and the records that have no pin.
+     *
+     * @param  list<string> $pins     Line pinned entries of infection.json5
+     * @param  list<string> $recorded Entries of infection-pins.json
+     * @return list<string> One message per entry present on one side only
+     */
+    private function pairingFailures(array $pins, array $recorded): array
+    {
+        $failures = [];
+        foreach (array_diff(array_unique($pins), $recorded) as $entry) {
+            $failures[] = $entry . ' is pinned in infection.json5 but has no record in infection-pins.json.';
+        }
+
+        foreach (array_diff($recorded, $pins) as $entry) {
+            $failures[] = $entry . ' is recorded in infection-pins.json but is no longer pinned in infection.json5.';
+        }
+
+        return $failures;
+    }
+
     public function testEveryLinePinnedIgnoreStaysInsideItsMethod(): void
     {
         // Some ignore entries in infection.json5 carry a line so that the other
@@ -158,11 +314,11 @@ final class InfectionIgnorePinTest extends TestCase
         // a 12 line addition to Connection.php moved transaction::495 and the
         // mutation baseline reported it as a regression.
         //
-        // Two ways of failing quietly stay outside the check. A pin that drifts
-        // onto another mutable line of the same method still swallows that
-        // mutant's signal, and an entry carrying an fnmatch wildcard names no
-        // single line at all. dev-runbook.md 5 asks for both to be read by
-        // hand. A pin that stops matching altogether -- IgnoreConfig compares
+        // A pin that drifts onto another line of the same method stays inside
+        // the range checked here; the test below catches it by the content of
+        // the line. An entry carrying an fnmatch wildcard names no single line
+        // at all, and dev-runbook.md 5 asks for it to be read by hand. A pin
+        // that stops matching altogether -- IgnoreConfig compares
         // identifiers case sensitively and takes no declaring class into
         // account, where the reflection below folds both -- is loud instead:
         // the mutant escapes and the mutation baseline exits non zero.
@@ -175,6 +331,114 @@ final class InfectionIgnorePinTest extends TestCase
         }
 
         self::assertSame([], $failures, 'Stale line pins in infection.json5: ' . implode(' / ', $failures));
+    }
+
+    public function testEveryLinePinStillPointsAtItsRecordedLine(): void
+    {
+        // The range check above lets a pin slide onto another line of the same
+        // method: a docblock grows above it and the pin lands on the line before
+        // the one it was written for. Infection then ignores the wrong mutant
+        // and the Ignore check, a run of several minutes, is the first to say.
+        // Each pin is recorded with the text of its line and how many lines
+        // with that text come before it in the method, so landing on a line
+        // that reads the same is caught too. One move stays invisible: a line
+        // identical to the pinned one inserted directly above it leaves both
+        // the text and the count where they were.
+        $pins     = $this->linePins();
+        $recorded = $this->recordedLines();
+        $failures = $this->pairingFailures($pins, array_keys($recorded));
+        foreach ($recorded as $entry => $line) {
+            // Entries on one side only are reported above, and a pin outside
+            // its method by the range check.
+            if (!\in_array($entry, $pins, true) || $this->pinFailure($entry) !== null) {
+                continue;
+            }
+
+            $failure = $this->pinContentFailure($entry, $line);
+            if ($failure !== null) {
+                $failures[] = $failure;
+            }
+        }
+
+        self::assertSame(
+            [],
+            $failures,
+            'Line pins out of step with infection-pins.json: ' . implode(' / ', $failures),
+        );
+    }
+
+    public function testTheContentCheckReportsAPinThatMovedInsideItsMethod(): void
+    {
+        // Feeds the check the lines of a file directly, so each way of moving is
+        // tried without touching src. The method spans lines 2 to 7 and the pin
+        // is line 5, the second `return null;`.
+        $entry    = 'Acme\\Thing::find::5';
+        $recorded = ['line' => 'return null;', 'nth' => 1];
+        $original = [
+            '',
+            '    private function find(int $key): ?int',
+            '    {',
+            '        return null;',
+            '        return null;',
+            '        return $key;',
+            '    }',
+        ];
+
+        self::assertNull($this->contentFailure($entry, $recorded, $original, 2, 7));
+
+        // A line added inside the method above the pin. Line 5 now holds the
+        // first `return null;`, which reads exactly like the pinned one.
+        $inside = [...\array_slice($original, 0, 3), '        $key++;', ...\array_slice($original, 3)];
+        self::assertSame('return null;', trim($inside[4]));
+        self::assertSame(
+            $entry . ' was recorded against occurrence 2 of `return null;`, which now sits at line 6. '
+            . 'Move the pin there in infection.json5 and infection-pins.json.',
+            $this->contentFailure($entry, $recorded, $inside, 2, 8),
+        );
+
+        // A line added above the method moves the method and the pin together.
+        $above = ['', ...$original];
+        self::assertStringContainsString(
+            'now sits at line 6.',
+            (string) $this->contentFailure($entry, $recorded, $above, 3, 8),
+        );
+
+        // A line removed above the pin: line 5 now holds `return $key;`.
+        $removed = [...\array_slice($original, 0, 2), ...\array_slice($original, 3)];
+        self::assertStringContainsString(
+            'now sits at line 4.',
+            (string) $this->contentFailure($entry, $recorded, $removed, 2, 6),
+        );
+
+        // The pinned line itself rewritten.
+        $rewritten = [...\array_slice($original, 0, 4), '        return 0;', ...\array_slice($original, 5)];
+        self::assertSame(
+            $entry . ' was recorded against occurrence 2 of `return null;`, which the method no longer holds. '
+            . 'Re-read whether the ignore still holds, then update infection.json5 and infection-pins.json.',
+            $this->contentFailure($entry, $recorded, $rewritten, 2, 7),
+        );
+
+        // Indentation and a carriage return do not count as a change.
+        $reindented = [...\array_slice($original, 0, 4), "\treturn null;\r", ...\array_slice($original, 5)];
+        self::assertNull($this->contentFailure($entry, $recorded, $reindented, 2, 7));
+
+        // The known blind spot: an identical line inserted directly above the
+        // pin leaves both the text and the count of line 5 as recorded.
+        $twin = [...\array_slice($original, 0, 4), '        return null;', ...\array_slice($original, 4)];
+        self::assertNull($this->contentFailure($entry, $recorded, $twin, 2, 8));
+    }
+
+    public function testEveryPinNeedsARecordAndEveryRecordAPin(): void
+    {
+        self::assertSame([], $this->pairingFailures(['A::a::1', 'A::a::1', 'B::b::2'], ['A::a::1', 'B::b::2']));
+        self::assertSame(
+            ['B::b::2 is pinned in infection.json5 but has no record in infection-pins.json.'],
+            $this->pairingFailures(['A::a::1', 'B::b::2'], ['A::a::1']),
+        );
+        self::assertSame(
+            ['C::c::3 is recorded in infection-pins.json but is no longer pinned in infection.json5.'],
+            $this->pairingFailures(['A::a::1'], ['A::a::1', 'C::c::3']),
+        );
     }
 
     public function testTheConfigStillDeclaresLinePinnedIgnores(): void
