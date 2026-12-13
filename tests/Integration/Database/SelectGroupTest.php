@@ -349,6 +349,22 @@ final class SelectGroupTest extends TransactionalIntegrationTestCase
         $this->assertFalse($grouped(3)->exists());
     }
 
+    public function testBothServersAnswerExistsForAGroupedStatementSortedByASelectedAlias(): void
+    {
+        // A constant select list leaves ORDER BY naming a column the statement
+        // no longer has, as it does HAVING.
+        $sorted = fn (int $userId) => $this->connection->select('user_id', [Expression::count(), 'total'])
+            ->from('posts')
+            ->where('user_id', $userId)
+            ->groupBy('user_id')
+            ->orderBy('total', 'desc');
+
+        $this->assertCount(1, $sorted(1)->get());
+        $this->assertTrue($sorted(1)->exists());
+        $this->assertSame([], $sorted(99)->get());
+        $this->assertFalse($sorted(99)->exists());
+    }
+
     public function testBothServersAnswerExistsForAGroupedStatementSelectingOneNameTwice(): void
     {
         // count() reads a grouped statement as a table, which cannot hold two
