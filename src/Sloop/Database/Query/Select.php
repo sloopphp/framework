@@ -1797,10 +1797,9 @@ final class Select extends BuilderWhere
     /**
      * Tell whether this statement matches any row.
      *
-     * Unless the statement groups its rows or may fold them, as described
-     * below, asks for a single constant row rather than the columns the
-     * builder names, so neither the row contents nor the remaining matches
-     * are sent.
+     * Unless the statement groups its rows, as described below, asks for a
+     * single constant row rather than the columns the builder names, so
+     * neither the row contents nor the remaining matches are sent.
      * The row window is dropped for the same reason count() drops it: whether
      * the conditions match anything does not depend on which slice of the
      * matches would have been returned.
@@ -1816,8 +1815,9 @@ final class Select extends BuilderWhere
      * matches, so this answers true for it. As with count(), such a statement
      * returning two columns under one name is refused by both servers.
      *
-     * A statement that groups its rows, as groupsRows() tells, keeps its own
-     * select list and is read for its first row: HAVING and the sort may name
+     * A statement combined with no other that groups its rows, as
+     * groupsRows() tells, keeps its own select list and is read for its first
+     * row: HAVING and the sort may name
      * what it selects, so replacing the list would leave them pointing at
      * nothing. Its first row is sent and converted as get() converts it, and
      * a select list the server refuses for get(), such as a column outside
