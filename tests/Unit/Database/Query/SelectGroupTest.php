@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Unit\Database\Query;
 
+use BcMath\Number;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use LogicException;
@@ -31,7 +32,7 @@ final class SelectGroupTest extends TestCase
     /** @var list<int> */
     private array $batchSizes = [];
 
-    /** @var list<array<array-key, int|float|string|bool|DateTimeImmutable|null>> */
+    /** @var list<array<array-key, int|float|string|bool|DateTimeImmutable|Number|null>> */
     private array $walked = [];
 
     protected function setUp(): void

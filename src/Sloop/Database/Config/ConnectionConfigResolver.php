@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Database\Config;
 
+use BcMath\Number;
 use PDO;
 use Pdo\Mysql as PdoMysql;
 use Sloop\Database\CastMode;
@@ -686,6 +687,10 @@ final class ConnectionConfigResolver
             throw new DatabaseConfigException(
                 'Connection [' . $name . ']: config key "casts" must be a ' . CastMode::class . ' case.',
             );
+        }
+
+        if ($value === CastMode::Full && !class_exists(Number::class)) {
+            throw new DatabaseConfigException('Connection [' . $name . ']: config key "casts" is CastMode::Full, which needs the bcmath extension.');
         }
 
         return $value;

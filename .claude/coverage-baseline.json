@@ -25,6 +25,30 @@
             "reason": "Unreachable: get() returns a registered or shared instance before it calls resolveBinding(), so a shared binding never reaches this check with its instance stored."
         },
         {
+            "file": "src/Sloop/Database/Config/ConnectionConfigResolver.php",
+            "scope": "ConnectionConfigResolver::extractOptionalCastMode",
+            "line": "throw new DatabaseConfigException('Connection [' . $name . ']: config key \"casts\" is CastMode::Full, which needs the bcmath extension.');",
+            "reason": "Runs only without the bcmath extension; the test environments have it."
+        },
+        {
+            "file": "src/Sloop/Database/Connection.php",
+            "scope": "Connection::setCastMode",
+            "line": "throw new LogicException('CastMode::Full needs the bcmath extension.');",
+            "reason": "Runs only without the bcmath extension; the test environments have it."
+        },
+        {
+            "file": "src/Sloop/Database/Connection.php",
+            "scope": "Connection::query",
+            "line": "throw new LogicException('CastMode::Full needs the bcmath extension.');",
+            "reason": "Runs only without the bcmath extension; the test environments have it."
+        },
+        {
+            "file": "src/Sloop/Database/Query/Select.php",
+            "scope": "Select::castMode",
+            "line": "throw new LogicException('CastMode::Full needs the bcmath extension.');",
+            "reason": "Runs only without the bcmath extension; the test environments have it."
+        },
+        {
             "file": "src/Sloop/Encryption/Encryptor.php",
             "scope": "Encryptor::sealGcm",
             "line": "throw new \\RuntimeException('OpenSSL failed to encrypt with ' . Cipher::Aes256Gcm->value . '.');",

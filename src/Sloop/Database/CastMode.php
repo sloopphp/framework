@@ -30,4 +30,14 @@ enum CastMode
 
     /** Datetime, plus TINYINT(1) becoming bool. */
     case Aggressive;
+
+    /**
+     * Aggressive, plus DECIMAL and NUMERIC becoming BcMath\Number. Needs the bcmath extension.
+     *
+     * A sum or an average of an integer column is DECIMAL to the server, so it
+     * arrives as a Number too; one over FLOAT or DOUBLE stays a float. Integer columns stay as the driver returned
+     * them, BIGINT UNSIGNED included: the column metadata does not tell it
+     * apart from BIGINT.
+     */
+    case Full;
 }

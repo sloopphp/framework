@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Integration\Database;
 
+use BcMath\Number;
 use DateTimeImmutable;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -29,7 +30,7 @@ final class SelectLockTest extends IntegrationTestCase
 
     private int $attempts = 0;
 
-    /** @var list<int|float|string|bool|DateTimeImmutable|null> */
+    /** @var list<int|float|string|bool|DateTimeImmutable|Number|null> */
     private array $walked = [];
 
     public static function setUpBeforeClass(): void

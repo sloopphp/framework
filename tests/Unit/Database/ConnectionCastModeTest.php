@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Unit\Database;
 
+use BcMath\Number;
 use DateMalformedStringException;
 use DateTimeImmutable;
 use PDO;
@@ -498,5 +499,107 @@ final class ConnectionCastModeTest extends TestCase
         $this->assertNotNull($row);
         $this->assertSame(7, $row['id']);
         $this->assertEquals(new DateTimeImmutable('2026-04-14'), $row['d']);
+    }
+
+    public function testFullConvertsADecimalToANumber(): void
+    {
+        $connection = $this->connectionReturning(
+            [['price' => '1.50', 'none' => null, 'id' => 7]],
+            [$this->meta('price', 'NEWDECIMAL'), $this->meta('none', 'NEWDECIMAL'), $this->meta('id', 'LONGLONG')],
+        );
+        $connection->setCastMode(CastMode::Full);
+
+        $row = $connection->query('SELECT price, none, id FROM t')->first();
+
+        $this->assertNotNull($row);
+        $this->assertInstanceOf(Number::class, $row['price']);
+        $this->assertSame('1.50', (string) $row['price']);
+        $this->assertNull($row['none']);
+        $this->assertSame(7, $row['id']);
+    }
+
+    public function testFullAlsoConvertsFlagsAndDates(): void
+    {
+        $connection = $this->connectionReturning(
+            [['flag' => 1, 'd' => '2026-04-14']],
+            [$this->meta('flag', 'TINY', ['len' => 1]), $this->meta('d', 'DATE')],
+        );
+        $connection->setCastMode(CastMode::Full);
+
+        $row = $connection->query('SELECT flag, d FROM t')->first();
+
+        $this->assertNotNull($row);
+        $this->assertTrue($row['flag']);
+        $this->assertEquals(new DateTimeImmutable('2026-04-14'), $row['d']);
+    }
+
+    public function testAggressiveLeavesADecimalAsAString(): void
+    {
+        $connection = $this->connectionReturning([['price' => '1.50']], [$this->meta('price', 'NEWDECIMAL')]);
+        $connection->setCastMode(CastMode::Aggressive);
+
+        $this->assertSame([['price' => '1.50']], $connection->query('SELECT price FROM t')->asArray());
+    }
+
+    public function testAConvertedDecimalCannotKeyAResult(): void
+    {
+        // The same rule as for a converted date: an object cannot key an array.
+        $connection = $this->connectionReturning([['price' => '1.50']], [$this->meta('price', 'NEWDECIMAL')]);
+        $connection->setCastMode(CastMode::Full);
+        $result = $connection->query('SELECT price FROM t');
+
+        $this->expectException(UnexpectedValueException::class);
+
+        $result->toKeyedArray('price');
+    }
+
+    public function testFullFailsOnADecimalThatIsNotWrittenAsANumber(): void
+    {
+        $connection = $this->connectionReturning([['price' => 'abc']], [$this->meta('price', 'NEWDECIMAL')]);
+        $connection->setCastMode(CastMode::Full);
+
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessageIs('Connection [test]: column "price" holds a value that is not a number, so it cannot be read as BcMath\\Number.');
+
+        $connection->query('SELECT price FROM t');
+    }
+
+    public function testFullDoesNotReadAnEmptyStringAsZero(): void
+    {
+        // BcMath\Number('') is 0, so the refusal has to come before it.
+        $connection = $this->connectionReturning([['price' => '']], [$this->meta('price', 'NEWDECIMAL')]);
+        $connection->setCastMode(CastMode::Full);
+
+        $this->expectException(UnexpectedValueException::class);
+
+        $connection->query('SELECT price FROM t');
+    }
+
+    public function testFullFailsOnANumericStringANumberRefuses(): void
+    {
+        $connection = $this->connectionReturning([['price' => '1e5']], [$this->meta('price', 'NEWDECIMAL')]);
+        $connection->setCastMode(CastMode::Full);
+
+        $this->expectException(UnexpectedValueException::class);
+
+        $connection->query('SELECT price FROM t');
+    }
+
+    public function testFullCanBeAskedForByOneStatement(): void
+    {
+        $connection = $this->connectionReturning([['price' => '1.50']], [$this->meta('price', 'NEWDECIMAL')]);
+
+        $row = $connection->query('SELECT price FROM t', casts: CastMode::Full)->first();
+
+        $this->assertInstanceOf(Number::class, $row['price'] ?? null);
+    }
+
+    public function testFullCanBeAskedForByABuilder(): void
+    {
+        $connection = $this->connectionReturning([['price' => '1.50']], [$this->meta('price', 'NEWDECIMAL')]);
+
+        $row = $connection->select()->from('t')->castMode(CastMode::Full)->first();
+
+        $this->assertInstanceOf(Number::class, $row['price'] ?? null);
     }
 }

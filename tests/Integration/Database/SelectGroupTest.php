@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Integration\Database;
 
+use BcMath\Number;
 use DateTimeImmutable;
 use Sloop\Database\CastMode;
 use Sloop\Database\Exception\DatabaseException;
@@ -16,7 +17,7 @@ final class SelectGroupTest extends TransactionalIntegrationTestCase
 {
     use ThrowsAssertions;
 
-    /** @var list<array<array-key, int|float|string|bool|DateTimeImmutable|null>> */
+    /** @var list<array<array-key, int|float|string|bool|DateTimeImmutable|Number|null>> */
     private array $walked = [];
 
     protected function setUp(): void
@@ -51,9 +52,9 @@ final class SelectGroupTest extends TransactionalIntegrationTestCase
      * Read one column of every row the statement returns, as a comma separated
      * string so that the order and the values land in one assertion.
      *
-     * @param  list<array<array-key, int|float|string|bool|DateTimeImmutable|null>> $rows   Rows the statement read
-     * @param  string                                                               $column Column to read from each row
-     * @return string                                                               Values in the order they came back
+     * @param  list<array<array-key, int|float|string|bool|DateTimeImmutable|Number|null>> $rows   Rows the statement read
+     * @param  string                                                                      $column Column to read from each row
+     * @return string                                                                      Values in the order they came back
      */
     private static function column(array $rows, string $column): string
     {
