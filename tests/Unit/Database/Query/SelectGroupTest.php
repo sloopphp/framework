@@ -581,6 +581,21 @@ final class SelectGroupTest extends TestCase
         );
     }
 
+    public function testExistsOfAGroupedStatementSortedByASelectedAliasReadsTheAlias(): void
+    {
+        $handler = $this->attachLogger();
+        $select  = $this->connection->select('status', [Expression::count(), 'n'])
+            ->from('orders')
+            ->groupBy('status')
+            ->orderBy('n');
+
+        $this->assertTrue($select->exists());
+        $this->assertSame(
+            'SELECT `status`, COUNT(*) AS `n` FROM `orders` GROUP BY `status` ORDER BY `n` ASC LIMIT 1',
+            $this->loggedSql($handler),
+        );
+    }
+
     public function testExistsOfAStatementWhoseHavingNamesASelectedAliasReadsTheAlias(): void
     {
         // Replacing the select list with a constant would leave HAVING naming

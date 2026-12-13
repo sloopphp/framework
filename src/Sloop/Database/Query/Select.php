@@ -1797,8 +1797,10 @@ final class Select extends BuilderWhere
     /**
      * Tell whether this statement matches any row.
      *
-     * Asks for a single constant row rather than the columns the builder
-     * names, so neither the row contents nor the remaining matches are sent.
+     * Unless the statement groups its rows or may fold them, as described
+     * below, asks for a single constant row rather than the columns the
+     * builder names, so neither the row contents nor the remaining matches
+     * are sent.
      * The row window is dropped for the same reason count() drops it: whether
      * the conditions match anything does not depend on which slice of the
      * matches would have been returned.
