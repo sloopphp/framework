@@ -236,7 +236,7 @@ final class InfectionIgnorePinTest extends TestCase
      * @param  list<string>                              $lines    Source lines of the file, line endings stripped
      * @param  int                                       $start    First line of the method
      * @param  int                                       $end      Last line of the method
-     * @return string|null                               Why the pin has to be read again, or null when it still points at the recorded line
+     * @return string|null                               Why the pin has to be read again, or null when the line, nth and count match the record
      */
     private function contentFailure(string $entry, array $recorded, array $lines, int $start, int $end): ?string
     {
@@ -272,7 +272,7 @@ final class InfectionIgnorePinTest extends TestCase
      *
      * @param  string                                    $entry    An entry that isCheckablePin() accepted and pinFailure() passed
      * @param  array{line: string, nth: int, count: int} $recorded What the entry was recorded to point at
-     * @return string|null                               Why the pin has to be read again, or null when it still points at the recorded line
+     * @return string|null                               Why the pin has to be read again, or null when the line, nth and count match the record
      */
     private function pinContentFailure(string $entry, array $recorded): ?string
     {
@@ -498,7 +498,7 @@ final class InfectionIgnorePinTest extends TestCase
         // and as many removed together keep the count. Here the line added
         // above the pin comes with the pinned line removed, and line 5, the
         // second occurrence from the top, is now the line that used to be the
-        // first. Removing another line reading the same instead can do the same.
+        // first.
         $swapped = [
             ...\array_slice($original, 0, 3),
             '        return null;',
