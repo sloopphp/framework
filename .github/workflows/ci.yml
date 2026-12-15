@@ -13,7 +13,7 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        php: ['8.5']
+        php: ['8.5', '8.6']
     env:
       # Read by both Setup PHP steps and by the checks after them.
       PHP_EXTENSIONS: intl, pdo_mysql, pdo_sqlite, bcmath, fileinfo, apcu
