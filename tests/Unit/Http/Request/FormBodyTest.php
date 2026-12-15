@@ -249,8 +249,10 @@ final class FormBodyTest extends TestCase
             $this->request('PUT', 'application/x-www-form-urlencoded'),
             static function () use ($warning): array {
                 // A warning whose message carries the words request_parse_body()
-                // uses when the body is over post_max_size.
-                file_get_contents('/nonexistent/' . $warning);
+                // uses when the body is over post_max_size. htmlspecialchars()
+                // puts an unknown charset name into its E_WARNING on PHP 8.5 and
+                // 8.6; file_get_contents() stopped putting the path in on 8.6.
+                self::assertSame('x', htmlspecialchars('x', \ENT_QUOTES, $warning));
 
                 return [[], []];
             },
