@@ -61,7 +61,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::transaction::1209": {
+        "Sloop\\Database\\Connection::transaction::1288": {
             "line": "int $backoffMs = 0,",
             "nth": 0,
             "count": 1
@@ -76,12 +76,12 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::setCastMode::461": {
+        "Sloop\\Database\\Connection::setCastMode::535": {
             "line": "if ($mode === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::query::626": {
+        "Sloop\\Database\\Connection::query::700": {
             "line": "if ($casts === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1
@@ -91,7 +91,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Query\\Select::castMode::919": {
+        "Sloop\\Database\\Query\\Select::castMode::920": {
             "line": "if ($mode === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1
@@ -161,17 +161,17 @@
             "nth": 1,
             "count": 4
         },
-        "Sloop\\Database\\ConnectionManager::resolvePool::725": {
+        "Sloop\\Database\\ConnectionManager::resolvePool::747": {
             "line": "return $this->pools[$name];",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::castRow::794": {
+        "Sloop\\Database\\Connection::castRow::868": {
             "line": "return $row;",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::castForColumn::764": {
+        "Sloop\\Database\\Connection::castForColumn::838": {
             "line": "return null;",
             "nth": 0,
             "count": 2
@@ -206,12 +206,12 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Query\\Select::compileReading::1251": {
+        "Sloop\\Database\\Query\\Select::compileReading::1252": {
             "line": "orders:       $thenBy === null ? $this->orders : [...$this->orders, $thenBy],",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Query\\Select::compileOverUnion::1367": {
+        "Sloop\\Database\\Query\\Select::compileOverUnion::1368": {
             "line": "orders:       $thenBy === null ? $this->orders : [...$this->orders, $thenBy],",
             "nth": 0,
             "count": 1

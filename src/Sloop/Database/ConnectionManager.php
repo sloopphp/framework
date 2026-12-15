@@ -96,12 +96,21 @@ final class ConnectionManager
     /**
      * Cached replica Connection instances keyed by pool name.
      *
-     * Replica selection runs at most once per pool per request: once a healthy
-     * replica is found, subsequent connection(writable: false) calls reuse it.
+     * Replica selection runs once per pool until the replica turns out to be
+     * gone: once a healthy replica is found, subsequent connection(writable: false)
+     * calls reuse it, until a statement on it fails with a connection error or a
+     * probeReplicas() finds it down and its transaction, if any, is closed.
      *
      * @var array<string, Connection>
      */
     private array $replicaConnections = [];
+
+    /**
+     * Config of the replica each cached replica Connection was opened to, keyed by pool name.
+     *
+     * @var array<string, ValidatedConfig>
+     */
+    private array $replicaEndpoints = [];
 
     /**
      * Construct a new ConnectionManager.
@@ -363,7 +372,12 @@ final class ConnectionManager
     private function getReplicaConnection(string $name): Connection
     {
         if (isset($this->replicaConnections[$name])) {
-            return $this->replicaConnections[$name];
+            if (!$this->replicaConnections[$name]->isLostAndFinished()) {
+                return $this->replicaConnections[$name];
+            }
+
+            // The server behind it is gone and no transaction is left to finish on it: choose again.
+            unset($this->replicaConnections[$name], $this->replicaEndpoints[$name]);
         }
 
         $pool = $this->resolvePool($name);
@@ -396,7 +410,9 @@ final class ConnectionManager
                 }
 
                 $this->recoverResidualTransaction($connection, $pool);
+                $connection->onConnectionLost(fn (DatabaseConnectionException $lost) => $this->recordReplicaFailure($pool, $picked, $lost));
                 $this->replicaConnections[$name] = $connection;
+                $this->replicaEndpoints[$name]   = $picked;
 
                 return $connection;
             } catch (DatabaseException $e) {
@@ -430,9 +446,11 @@ final class ConnectionManager
      * probe — recovery still depends on the cache TTL — and the dead-cache
      * filter is intentionally bypassed so operators can see when a previously
      * marked replica has recovered. Probe connections are not cached on the
-     * manager. Note that a replica connection already cached by a previous
-     * connection(writable: false) call is NOT evicted by a failed probe: the
-     * manager keeps serving it for the rest of the request/process.
+     * manager. A replica connection already cached by a previous
+     * connection(writable: false) call to a replica the probe finds down is
+     * not handed out again: the next call chooses another replica. While that
+     * connection is inside a transaction it stays until commit() or rollback()
+     * has been called on it.
      *
      * @param  string|null             $name Pool to probe; defaults to the configured default pool
      * @return array<string, bool>     host:port → true (probe succeeded) | false (probe failed)
@@ -458,6 +476,10 @@ final class ConnectionManager
             } catch (DatabaseException $e) {
                 $this->recordReplicaFailure($pool, $replica, $e);
                 $results[$key] = false;
+
+                if (isset($this->replicaEndpoints[$poolName]) && $this->sameServer($this->replicaEndpoints[$poolName], $replica)) {
+                    $this->replicaConnections[$poolName]->markLost();
+                }
             }
         }
 
@@ -795,6 +817,19 @@ final class ConnectionManager
         }
 
         $this->deadCache->markServerDead($replica->host, $port, $pool->deadCacheTtlSeconds);
+    }
+
+    /**
+     * Whether two replica configs name the same host and port.
+     *
+     * @param  ValidatedConfig $a One replica
+     * @param  ValidatedConfig $b Another replica
+     * @return bool
+     */
+    private function sameServer(ValidatedConfig $a, ValidatedConfig $b): bool
+    {
+        return $a->host === $b->host
+            && ($a->port ?? self::DEFAULT_MYSQL_PORT) === ($b->port ?? self::DEFAULT_MYSQL_PORT);
     }
 
     /**

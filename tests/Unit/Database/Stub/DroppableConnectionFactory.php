@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sloop\Tests\Unit\Database\Stub;
+
+use LogicException;
+use Sloop\Database\Config\ValidatedConfig;
+use Sloop\Database\Connection;
+use Sloop\Database\Factory\ConnectionFactory;
+
+/**
+ * Test double that opens a new Connection on every call, over a handle kept per "host:port".
+ *
+ * A real factory builds a new Connection each time it is asked, also for the
+ * health check of a replica that the manager already holds a connection to.
+ * Sharing the handle is what lets a test make "the server" drop every
+ * Connection opened to it at once.
+ */
+final class DroppableConnectionFactory implements ConnectionFactory
+{
+    /**
+     * Handles keyed by "host:port" (port = 0 when the config leaves it out).
+     *
+     * @var array<string, DroppableSqlite>
+     */
+    private array $handles = [];
+
+    /**
+     * Register the handle every Connection to $host:$port is opened over.
+     *
+     * @param  string          $host   Host the test references
+     * @param  int             $port   Port the test references (0 when the config leaves it out)
+     * @param  DroppableSqlite $handle Handle to open Connections over
+     * @return void
+     */
+    public function serve(string $host, int $port, DroppableSqlite $handle): void
+    {
+        $this->handles[$host . ':' . $port] = $handle;
+    }
+
+    /**
+     * Open a new Connection over the handle registered for the config's host:port.
+     *
+     * @param  ValidatedConfig $config     Validated config the manager passes to the factory
+     * @param  string          $name       Pool name
+     * @param  bool            $persistent Persistent flag (unused)
+     * @return Connection
+     * @throws LogicException  When no handle is registered for the config's host:port
+     */
+    public function make(ValidatedConfig $config, string $name, bool $persistent): Connection
+    {
+        $key = $config->host . ':' . ($config->port ?? 0);
+
+        return new Connection($this->handles[$key] ?? throw new LogicException('DroppableConnectionFactory: no handle for ' . $key), $name);
+    }
+}

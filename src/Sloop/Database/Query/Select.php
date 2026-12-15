@@ -11,6 +11,7 @@ use LogicException;
 use RuntimeException;
 use SensitiveParameter;
 use Sloop\Database\CastMode;
+use Sloop\Database\Connection;
 use Sloop\Database\ConnectionRoute;
 use Sloop\Database\Exception\DatabaseConfigException;
 use Sloop\Database\Exception\DatabaseConnectionException;
@@ -1651,7 +1652,9 @@ final class Select extends BuilderWhere
     ): Result {
         $compiled = $this->compileReading($columns, $limit, $offset, $alsoWhere, $thenBy, $overGroups, $overFolds);
 
-        return $this->route->connection()->query($compiled->sql, $compiled->bindings, $this->timeoutMs, $this->castMode);
+        return $this->route->runRead(
+            fn (Connection $connection): Result => $connection->query($compiled->sql, $compiled->bindings, $this->timeoutMs, $this->castMode),
+        );
     }
 
     /**

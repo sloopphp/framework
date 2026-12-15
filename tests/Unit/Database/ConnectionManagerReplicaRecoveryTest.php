@@ -1,0 +1,300 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sloop\Tests\Unit\Database;
+
+use PHPUnit\Framework\TestCase;
+use Sloop\Database\Connection;
+use Sloop\Database\ConnectionManager;
+use Sloop\Database\Exception\DatabaseConnectionException;
+use Sloop\Database\Exception\QueryException;
+use Sloop\Database\Replica\InMemoryDeadReplicaCache;
+use Sloop\Database\Replica\ReplicaSelectorRegistry;
+use Sloop\Database\WriteConnectionRoute;
+use Sloop\Tests\Support\ThrowsAssertions;
+use Sloop\Tests\Unit\Database\Stub\DroppableConnectionFactory;
+use Sloop\Tests\Unit\Database\Stub\DroppableSqlite;
+use Sloop\Tests\Unit\Database\Stub\FixedReplicaSelector;
+
+final class ConnectionManagerReplicaRecoveryTest extends TestCase
+{
+    use ThrowsAssertions;
+
+    private DroppableSqlite $first;
+
+    private DroppableSqlite $second;
+
+    private DroppableSqlite $primary;
+
+    protected function setUp(): void
+    {
+        $this->first   = $this->databaseHolding(1);
+        $this->second  = $this->databaseHolding(2);
+        $this->primary = $this->databaseHolding(3);
+    }
+
+    private function databaseHolding(int $id): DroppableSqlite
+    {
+        $handle = DroppableSqlite::open();
+        $handle->exec('CREATE TABLE t (id INTEGER)');
+        $handle->exec('INSERT INTO t (id) VALUES (' . $id . ')');
+
+        return $handle;
+    }
+
+    /**
+     * A pool of two replicas, the first one served by $this->first and the second by $this->second.
+     *
+     * @param list<array{string, int}> $replicas Host and port of each replica, port 0 for none
+     */
+    private function managerOver(array $replicas = [['replica-a.internal', 0], ['replica-b.internal', 0]]): ConnectionManager
+    {
+        $factory = new DroppableConnectionFactory();
+        $factory->serve('primary.internal', 0, $this->primary);
+        $factory->serve($replicas[0][0], $replicas[0][1], $this->first);
+        $factory->serve($replicas[1][0], $replicas[1][1], $this->second);
+
+        $read = [];
+        foreach ($replicas as [$host, $port]) {
+            $read[] = $port === 0 ? ['host' => $host] : ['host' => $host, 'port' => $port];
+        }
+
+        return new ConnectionManager(
+            defaultName: 'master',
+            configs: [
+                'master' => [
+                    'driver'       => 'mysql',
+                    'host'         => 'primary.internal',
+                    'database'     => 'app',
+                    'health_check' => false,
+                    'read'         => $read,
+                ],
+            ],
+            factory: $factory,
+            replicaSelectors: new ReplicaSelectorRegistry(['random' => new FixedReplicaSelector()]),
+            deadCache: new InMemoryDeadReplicaCache(),
+        );
+    }
+
+    private function idOfHeldReplica(ConnectionManager $manager): int
+    {
+        $row = $manager->connection(writable: false)->query('SELECT id FROM t')->first();
+        $this->assertIsArray($row);
+        $id = $row['id'];
+        $this->assertIsInt($id);
+
+        return $id;
+    }
+
+    public function testAReplicaThatAProbeFoundDownIsNotHandedOutAgain(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+
+        $this->first->gone = true;
+        $manager->probeReplicas();
+
+        $this->assertNotSame($held, $manager->connection(writable: false));
+        $this->assertSame(2, $this->idOfHeldReplica($manager));
+    }
+
+    public function testAReplicaThatAProbeFoundHealthyKeepsItsHeldConnection(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+
+        $manager->probeReplicas();
+
+        $this->assertSame($held, $manager->connection(writable: false));
+    }
+
+    public function testAnotherReplicaFoundDownDoesNotTakeTheHeldOneAway(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+
+        $this->second->gone = true;
+        $manager->probeReplicas();
+
+        $this->assertSame($held, $manager->connection(writable: false));
+    }
+
+    public function testAnotherPortOnTheSameHostDoesNotTakeTheHeldReplicaAway(): void
+    {
+        $manager = $this->managerOver([['replica.internal', 3307], ['replica.internal', 3308]]);
+        $held    = $manager->connection(writable: false);
+
+        $this->second->gone = true;
+        $manager->probeReplicas();
+
+        $this->assertSame($held, $manager->connection(writable: false));
+    }
+
+    public function testTheHeldReplicaIsLeftWhenItsHostAndPortAreTheOneFoundDown(): void
+    {
+        $manager = $this->managerOver([['replica.internal', 3307], ['replica.internal', 3308]]);
+        $held    = $manager->connection(writable: false);
+
+        $this->first->gone = true;
+        $manager->probeReplicas();
+
+        $this->assertNotSame($held, $manager->connection(writable: false));
+    }
+
+    public function testAHeldReplicaThatFailsAQueryWithAConnectionErrorIsLeftForAnotherOne(): void
+    {
+        $manager = $this->managerOver();
+        $this->assertSame(1, $this->idOfHeldReplica($manager));
+
+        $this->first->gone = true;
+        $this->assertThrows(DatabaseConnectionException::class, fn () => $this->idOfHeldReplica($manager));
+
+        $this->assertSame(2, $this->idOfHeldReplica($manager));
+    }
+
+    public function testASelectThatMeetsAConnectionErrorRunsOnceMoreOnAnotherReplica(): void
+    {
+        $manager = $this->managerOver();
+        $this->assertSame(1, $this->idOfHeldReplica($manager));
+
+        $this->first->gone = true;
+
+        $this->assertSame([['id' => 2]], $manager->select('id')->from('t')->get());
+    }
+
+    public function testASelectIsNotRunAgainWhenTheOtherReplicaFailsToo(): void
+    {
+        $manager = $this->managerOver();
+        $this->assertSame(1, $this->idOfHeldReplica($manager));
+
+        $this->first->gone  = true;
+        $this->second->gone = true;
+
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $manager->select('id')->from('t')->get());
+    }
+
+    public function testAStatementOnAFixedConnectionIsNotRunAgain(): void
+    {
+        $manager    = $this->managerOver();
+        $connection = $manager->connection(writable: false);
+        $connection->query('SELECT 1');
+
+        $this->first->gone = true;
+
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $connection->select('id')->from('t')->get());
+    }
+
+    public function testASelectInsideATransactionIsNotMovedToAnotherReplica(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+        $held->begin();
+
+        $this->first->gone = true;
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $manager->select('id')->from('t')->get());
+
+        $this->assertSame($held, $manager->connection(writable: false));
+        $this->assertSame(1, $this->first->turnedAway);
+    }
+
+    public function testAHeldReplicaIsLeftOnceItsTransactionIsRolledBackEvenWhenTheRollbackFails(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+        $held->begin();
+
+        $this->first->gone = true;
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $held->query('SELECT 1'));
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $held->rollback());
+
+        $this->assertNotSame($held, $manager->connection(writable: false));
+        $this->assertSame(2, $this->idOfHeldReplica($manager));
+    }
+
+    public function testAHeldReplicaIsLeftOnceItsTransactionIsCommittedEvenWhenTheCommitFails(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+        $held->begin();
+
+        $this->first->gone = true;
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $held->commit());
+
+        $this->assertNotSame($held, $manager->connection(writable: false));
+    }
+
+    public function testAHeldReplicaIsLeftWhenItsServerGoesAwayInsideTransaction(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+
+        $this->assertThrows(DatabaseConnectionException::class, function () use ($held): void {
+            $held->transaction(function (Connection $connection): void {
+                $this->first->gone = true;
+                $connection->query('SELECT 1');
+            });
+        });
+
+        $this->assertNotSame($held, $manager->connection(writable: false));
+        $this->assertSame(2, $this->idOfHeldReplica($manager));
+    }
+
+    public function testAHeldReplicaIsLeftWhenItsServerGoesAwayJustBeforeTheCommitInsideTransaction(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+
+        $this->assertThrows(DatabaseConnectionException::class, function () use ($held): void {
+            $held->transaction(function (): void {
+                $this->first->gone = true;
+            });
+        });
+
+        $this->assertNotSame($held, $manager->connection(writable: false));
+    }
+
+    public function testAHeldReplicaStaysWhenItsProbeFailsInTheMiddleOfATransaction(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+        $held->begin();
+
+        $this->first->gone = true;
+        $manager->probeReplicas();
+
+        $this->assertSame($held, $manager->connection(writable: false));
+    }
+
+    public function testAStatementErrorDoesNotLeaveTheReplica(): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+
+        $this->assertThrows(QueryException::class, static fn () => $held->query('SELECT * FROM missing'));
+
+        $this->assertSame($held, $manager->connection(writable: false));
+    }
+
+    public function testAConnectionNobodyListensToStillReportsALostServer(): void
+    {
+        $connection = new Connection($this->first, 'alone');
+
+        $this->first->gone = true;
+
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $connection->query('SELECT 1'));
+    }
+
+    public function testTheWriteRouteRunsAReadOnThePrimary(): void
+    {
+        $manager = $this->managerOver();
+
+        $id = new WriteConnectionRoute($manager)->runRead(static function (Connection $connection): mixed {
+            $row = $connection->query('SELECT id FROM t')->first();
+
+            return $row['id'] ?? null;
+        });
+
+        $this->assertSame(3, $id);
+    }
+}

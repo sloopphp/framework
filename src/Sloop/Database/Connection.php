@@ -104,6 +104,23 @@ final class Connection
     private bool $redactsExceptionBindings = false;
 
     /**
+     * Whether a statement on this connection has failed because the server is gone.
+     */
+    private bool $lost = false;
+
+    /**
+     * Whether commit() or rollback() has been called since begin(), whether or not it worked.
+     */
+    private bool $transactionCloseAttempted = false;
+
+    /**
+     * Told when a statement fails because the server is gone.
+     *
+     * @var (Closure(DatabaseConnectionException): void)|null
+     */
+    private ?Closure $connectionLostListener = null;
+
+    /**
      * Grammar handed to every query builder this connection starts.
      *
      * Defaults to one without a table prefix; ConnectionManager replaces it
@@ -443,6 +460,63 @@ final class Connection
     public function redactExceptionBindings(): void
     {
         $this->redactsExceptionBindings = true;
+    }
+
+    /**
+     * Tell $listener each time a statement on this connection fails because the server is gone.
+     *
+     * @internal Called by ConnectionManager when it opens a replica connection.
+     *
+     * @param  Closure(DatabaseConnectionException): void $listener Called with the exception that is about to be thrown
+     * @return void
+     */
+    public function onConnectionLost(Closure $listener): void
+    {
+        $this->connectionLostListener = $listener;
+    }
+
+    /**
+     * Record that the server behind this connection is known to be gone.
+     *
+     * @internal Called by ConnectionManager when a health check finds the replica behind a held connection down.
+     *
+     * @return void
+     */
+    public function markLost(): void
+    {
+        $this->lost = true;
+    }
+
+    /**
+     * Whether the server is gone and no open transaction is left to wait for.
+     *
+     * A dropped connection still answers inTransaction() with true, also after
+     * a rollback() that failed, so the end of the transaction is told by
+     * commit() or rollback() having been called rather than by that answer.
+     *
+     * @internal Read by ConnectionManager to decide when to stop handing this connection out.
+     *
+     * @return bool
+     */
+    public function isLostAndFinished(): bool
+    {
+        return $this->lost && (!$this->pdo->inTransaction() || $this->transactionCloseAttempted);
+    }
+
+    /**
+     * Note a statement failure, and tell the listener when it means the server is gone.
+     *
+     * @param  DatabaseException $e Exception about to be thrown
+     * @return DatabaseException The same exception
+     */
+    private function noteFailure(DatabaseException $e): DatabaseException
+    {
+        if ($e instanceof DatabaseConnectionException) {
+            $this->lost = true;
+            $this->connectionLostListener?->__invoke($e);
+        }
+
+        return $e;
     }
 
     /**
@@ -1113,6 +1187,7 @@ final class Connection
             throw new LogicException('Cannot begin a transaction while another is active (nesting is not supported).');
         }
 
+        $this->transactionCloseAttempted = false;
         $this->clearLeftoverSessionState();
 
         $setTransaction = $level->toSqlStatement();
@@ -1127,7 +1202,7 @@ final class Connection
                 $this->discardPendingLevel();
             }
 
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, 'BEGIN');
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'BEGIN'));
         }
     }
 
@@ -1144,10 +1219,12 @@ final class Connection
             throw new LogicException('Cannot commit: no active transaction.');
         }
 
+        $this->transactionCloseAttempted = true;
+
         try {
             $this->pdo->commit();
         } catch (PDOException $e) {
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, 'COMMIT');
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'COMMIT'));
         }
     }
 
@@ -1164,10 +1241,12 @@ final class Connection
             throw new LogicException('Cannot rollback: no active transaction.');
         }
 
+        $this->transactionCloseAttempted = true;
+
         try {
             $this->pdo->rollBack();
         } catch (PDOException $e) {
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, 'ROLLBACK');
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'ROLLBACK'));
         }
     }
 
@@ -1424,6 +1503,8 @@ final class Connection
     private function rollbackAndNormalize(Throwable $e): Throwable
     {
         if ($this->pdo->inTransaction()) {
+            $this->transactionCloseAttempted = true;
+
             try {
                 $this->pdo->rollBack();
             } catch (PDOException $rollbackError) {
@@ -1440,7 +1521,7 @@ final class Connection
         }
 
         return $e instanceof PDOException
-            ? ExceptionFactory::fromPDOException($e, $this->connectionName)
+            ? $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName))
             : $e;
     }
 
@@ -1485,7 +1566,7 @@ final class Connection
         try {
             $statement = $this->pdo->query('SELECT VERSION()');
         } catch (PDOException $e) {
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, 'SELECT VERSION()');
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'SELECT VERSION()'));
         }
 
         // Defensive: unreachable under ERRMODE_EXCEPTION (contractual for open()),
@@ -1505,7 +1586,7 @@ final class Connection
         try {
             $this->pdo->exec($sql);
         } catch (PDOException $e) {
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, $sql);
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, $sql));
         }
     }
 
@@ -1716,7 +1797,7 @@ final class Connection
                 ? array_map(static fn (): string => '[redacted]', $bindings)
                 : $bindings;
 
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, $sql, $carried);
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, $sql, $carried));
         }
     }
 

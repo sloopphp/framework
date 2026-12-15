@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Sloop\Database;
 
+use Closure;
+use SensitiveParameter;
+
 /**
  * A route to one connection that was named up front.
  *
@@ -34,5 +37,17 @@ final readonly class FixedConnectionRoute implements ConnectionRoute
     public function connection(): Connection
     {
         return $this->connection;
+    }
+
+    /**
+     * Run the read on the connection this route was built with.
+     *
+     * @template T
+     * @param  Closure(Connection): T $read Read to run
+     * @return T
+     */
+    public function runRead(#[SensitiveParameter] Closure $read): mixed
+    {
+        return $read($this->connection);
     }
 }

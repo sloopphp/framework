@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Unit\Database\Query;
 
+use Closure;
 use InvalidArgumentException;
 use LogicException;
 use PDO;
@@ -65,6 +66,11 @@ final class InsertTest extends TestCase
             public function connection(): Connection
             {
                 throw new DatabaseConnectionException('no connection for this test');
+            }
+
+            public function runRead(Closure $read): mixed
+            {
+                return $read($this->connection());
             }
         };
     }
