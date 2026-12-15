@@ -7,6 +7,7 @@ namespace Sloop\Database;
 use Closure;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
+use SensitiveParameter;
 use Sloop\Database\Config\ConnectionConfigResolver;
 use Sloop\Database\Config\PoolConfig;
 use Sloop\Database\Config\ValidatedConfig;
@@ -301,6 +302,7 @@ final class ConnectionManager
      */
     public function insertChunked(
         string $table,
+        #[SensitiveParameter]
         iterable $rows,
         int $chunkSize = 1000,
         bool $atomicBatch = true,
@@ -325,6 +327,7 @@ final class ConnectionManager
 
             $connection = $this->factory->make($pool->primary, $name, $pool->persistent);
             $this->applyLogger($connection, $pool);
+            $this->applyBindingRedaction($connection, $pool);
             $this->applyQueryTimeout($connection, $pool);
             $this->applyGrammar($connection, $pool);
             $this->applyCastMode($connection, $pool);
@@ -381,6 +384,7 @@ final class ConnectionManager
             try {
                 $connection = $this->factory->make($picked, $name, $pool->persistent);
                 $this->applyLogger($connection, $pool);
+                $this->applyBindingRedaction($connection, $pool);
                 $this->applyQueryTimeout($connection, $pool);
                 $this->applyGrammar($connection, $pool);
                 $this->applyCastMode($connection, $pool);
@@ -486,6 +490,23 @@ final class ConnectionManager
                 slowQueryThresholdMs: $pool->slowQueryThresholdMs,
             ),
         );
+    }
+
+    /**
+     * Keep bound values out of query exceptions when the pool's `log_bindings` is false.
+     *
+     * Applied with or without a logger: an exception leaves the framework even
+     * when nothing is logged.
+     *
+     * @param  Connection $connection Newly built Connection that has not yet been cached
+     * @param  PoolConfig $pool       Pool config providing the logging behavior settings
+     * @return void
+     */
+    private function applyBindingRedaction(Connection $connection, PoolConfig $pool): void
+    {
+        if (!$pool->logBindings) {
+            $connection->redactExceptionBindings();
+        }
     }
 
     /**

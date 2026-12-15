@@ -189,7 +189,7 @@ final class ConnectionConfigResolver
     private const string DEFAULT_REPLICA_SELECTOR = 'random';
 
     /**
-     * Default for `log_bindings` when omitted: bindings appear in log context.
+     * Default for `log_bindings` when omitted: bindings appear in log context and query exceptions.
      *
      * @var bool
      */

@@ -15,6 +15,8 @@ use PDOException;
 use PDOStatement;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use SensitiveParameter;
+use SensitiveParameterValue;
 use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\DatabaseException;
 use Sloop\Database\Exception\DeadlockException;
@@ -93,6 +95,13 @@ final class Connection
      * @var LoggingOptions
      */
     private LoggingOptions $loggingOptions;
+
+    /**
+     * Whether query exceptions carry placeholders instead of the bound values.
+     *
+     * @var bool
+     */
+    private bool $redactsExceptionBindings = false;
 
     /**
      * Grammar handed to every query builder this connection starts.
@@ -323,6 +332,7 @@ final class Connection
      */
     public function insertChunked(
         string $table,
+        #[SensitiveParameter]
         iterable $rows,
         int $chunkSize = 1000,
         bool $atomicBatch = true,
@@ -333,8 +343,11 @@ final class Connection
         }
 
         if ($atomicBatch && !$this->pdo->inTransaction()) {
+            // A closure's captured variables can be dumped out of the trace, so the rows go in sealed.
+            $sealed = new SensitiveParameterValue($rows);
+
             return $this->transaction(
-                static fn (self $connection): int => $connection->writeChunks($table, $rows, $chunkSize, $onProgress),
+                static fn (self $connection): int => $connection->writeChunks($table, $sealed->getValue(), $chunkSize, $onProgress),
             );
         }
 
@@ -415,6 +428,21 @@ final class Connection
     {
         $this->logger         = $logger;
         $this->loggingOptions = $options;
+    }
+
+    /**
+     * Make query exceptions hold '[redacted]' in place of each bound value.
+     *
+     * Covers `QueryException::$bindings` only. The message, the chained
+     * PDOException and its trace still carry what the server and PDO put there.
+     *
+     * @internal Called by ConnectionManager when it opens a connection for a pool whose `log_bindings` is false.
+     *
+     * @return void
+     */
+    public function redactExceptionBindings(): void
+    {
+        $this->redactsExceptionBindings = true;
     }
 
     /**
@@ -550,7 +578,7 @@ final class Connection
     public static function open(
         string $dsn,
         ?string $username = null,
-        #[\SensitiveParameter]
+        #[SensitiveParameter]
         ?string $password = null,
         array $options = [],
         string $connectionName = '',
@@ -588,8 +616,13 @@ final class Connection
      *                                  return, when a conversion is asked for and the driver reports no column
      *                                  metadata, or when a value cannot be converted
      */
-    public function query(string $sql, array $bindings = [], ?int $timeoutMs = null, ?CastMode $casts = null): Result
-    {
+    public function query(
+        string $sql,
+        #[SensitiveParameter]
+        array $bindings = [],
+        ?int $timeoutMs = null,
+        ?CastMode $casts = null,
+    ): Result {
         if ($casts === CastMode::Full && !class_exists(Number::class)) {
             throw new LogicException('CastMode::Full needs the bcmath extension.');
         }
@@ -952,7 +985,7 @@ final class Connection
      *                                  clears the session, dialect detection, or the SET SESSION for the
      *                                  query timeout
      */
-    public function statement(string $sql, array $bindings = []): int
+    public function statement(string $sql, #[SensitiveParameter] array $bindings = []): int
     {
         $this->clearLeftoverSessionState();
         $this->applyQueryTimeoutIfPending();
@@ -1269,8 +1302,13 @@ final class Connection
      * @throws InvalidArgumentException    When an identifier is malformed, an element is not a row, a row names no column, or a row names different columns than the first
      * @throws DatabaseException           When a statement fails
      */
-    private function writeChunks(string $table, iterable $rows, int $chunkSize, ?Closure $onProgress): int
-    {
+    private function writeChunks(
+        string $table,
+        #[SensitiveParameter]
+        iterable $rows,
+        int $chunkSize,
+        ?Closure $onProgress,
+    ): int {
         $buffer     = [];
         $columns    = null;
         $written    = 0;
@@ -1310,7 +1348,7 @@ final class Connection
      * @throws InvalidArgumentException When an identifier is malformed, an element is not a row, a row names no column, or a row names different columns than the first of the chunk
      * @throws DatabaseException        When the statement fails, or one statement() sends before it
      */
-    private function writeChunk(string $chunkTable, array $chunk): int
+    private function writeChunk(string $chunkTable, #[SensitiveParameter] array $chunk): int
     {
         $compiled = $this->insert($chunkTable)->values($chunk)->compile();
 
@@ -1666,7 +1704,7 @@ final class Connection
      * @return PDOStatement             Executed statement
      * @throws DatabaseException        When the statement fails
      */
-    private function prepareAndExecute(string $sql, array $bindings): PDOStatement
+    private function prepareAndExecute(string $sql, #[SensitiveParameter] array $bindings): PDOStatement
     {
         try {
             $stmt = $this->pdo->prepare($sql);
@@ -1674,7 +1712,11 @@ final class Connection
 
             return $stmt;
         } catch (PDOException $e) {
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, $sql, $bindings);
+            $carried = $this->redactsExceptionBindings
+                ? array_map(static fn (): string => '[redacted]', $bindings)
+                : $bindings;
+
+            throw ExceptionFactory::fromPDOException($e, $this->connectionName, $sql, $carried);
         }
     }
 
@@ -1713,6 +1755,7 @@ final class Connection
     private function logQuerySuccess(
         LoggerInterface $logger,
         string $sql,
+        #[SensitiveParameter]
         array $bindings,
         float $startTime,
         bool $isSelect,
@@ -1746,7 +1789,7 @@ final class Connection
      * @param  DatabaseException        $e        The wrapped failure (carries sqlState / driverCode)
      * @return void
      */
-    private function logQueryFailure(string $sql, array $bindings, DatabaseException $e): void
+    private function logQueryFailure(string $sql, #[SensitiveParameter] array $bindings, DatabaseException $e): void
     {
         if ($this->logger === null) {
             return;
@@ -1772,7 +1815,7 @@ final class Connection
      * @param  array<int|string, mixed> $bindings Bound parameters
      * @return array<string, mixed>     Context map with sql / bindings / connection_name / optional dialect
      */
-    private function buildLogContext(string $sql, array $bindings): array
+    private function buildLogContext(string $sql, #[SensitiveParameter] array $bindings): array
     {
         $context = [
             'sql'             => $sql,

@@ -19,7 +19,7 @@ class QueryException extends DatabaseException
      *
      * @param  string                   $message        Error message
      * @param  string                   $sql            Failed SQL statement
-     * @param  array<int|string, mixed> $bindings       Bound parameters
+     * @param  array<int|string, mixed> $bindings       Bound parameters, or '[redacted]' for each when the pool's log_bindings is false
      * @param  string                   $connectionName Connection name
      * @param  string|null              $sqlState       SQLSTATE code
      * @param  int|null                 $driverCode     Driver error code
@@ -33,7 +33,8 @@ class QueryException extends DatabaseException
          */
         public protected(set) string $sql = '',
         /**
-         * Bound parameters for the failed query.
+         * Bound parameters for the failed query. Each value reads '[redacted]' when the pool's log_bindings is false.
+         * The message and the chained PDOException can still carry a value the server put there.
          */
         public protected(set) array $bindings = [],
         string $connectionName = '',

@@ -15,6 +15,7 @@ use PDOStatement;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use SensitiveParameterValue;
 use Sloop\Database\CastMode;
 use Sloop\Database\Config\ValidatedConfig;
 use Sloop\Database\Connection;
@@ -2247,6 +2248,133 @@ final class ConnectionManagerTest extends TestCase
         $this->assertCount(1, $records);
         $this->assertSame(Level::Debug, $records[0]->level);
         $this->assertSame('[redacted]', $records[0]->context['bindings']);
+    }
+
+    public function testExceptionBindingsAreRedactedWhenThePoolTurnsLogBindingsOffWithoutALogger(): void
+    {
+        $factory = new ScriptedConnectionFactory();
+        $factory->expectSuccess('primary.internal', 0, Connection::open('sqlite::memory:'));
+
+        $manager = new ConnectionManager(
+            defaultName: 'master',
+            configs: [
+                'master' => [
+                    'driver'       => 'mysql',
+                    'host'         => 'primary.internal',
+                    'database'     => 'app',
+                    'log_bindings' => false,
+                ],
+            ],
+            factory: $factory,
+            replicaSelectors: new ReplicaSelectorRegistry(['random' => $this->selector]),
+            deadCache: $this->deadCache,
+        );
+
+        $e = $this->assertThrows(
+            QueryException::class,
+            static fn () => $manager->connection()->query('SELECT * FROM missing WHERE name = ?', ['secret']),
+        );
+
+        $this->assertSame(['[redacted]'], $e->bindings);
+    }
+
+    public function testExceptionBindingsKeepTheirValuesWhenThePoolLeavesLogBindingsOut(): void
+    {
+        $factory = new ScriptedConnectionFactory();
+        $factory->expectSuccess('primary.internal', 0, Connection::open('sqlite::memory:'));
+
+        $manager = new ConnectionManager(
+            defaultName: 'master',
+            configs: [
+                'master' => [
+                    'driver'   => 'mysql',
+                    'host'     => 'primary.internal',
+                    'database' => 'app',
+                ],
+            ],
+            factory: $factory,
+            replicaSelectors: new ReplicaSelectorRegistry(['random' => $this->selector]),
+            deadCache: $this->deadCache,
+        );
+
+        $e = $this->assertThrows(
+            QueryException::class,
+            static fn () => $manager->connection()->query('SELECT * FROM missing WHERE name = ?', ['secret']),
+        );
+
+        $this->assertSame(['secret'], $e->bindings);
+    }
+
+    public function testExceptionBindingsAreRedactedOnAReplicaWhenThePoolTurnsLogBindingsOff(): void
+    {
+        $factory = new ScriptedConnectionFactory();
+        $factory->expectSuccess('replica.internal', 0, Connection::open('sqlite::memory:'));
+
+        $manager = new ConnectionManager(
+            defaultName: 'master',
+            configs: [
+                'master' => [
+                    'driver'       => 'mysql',
+                    'host'         => 'primary.internal',
+                    'database'     => 'app',
+                    'health_check' => false,
+                    'log_bindings' => false,
+                    'read'         => [['host' => 'replica.internal']],
+                ],
+            ],
+            factory: $factory,
+            replicaSelectors: new ReplicaSelectorRegistry(['random' => $this->selector]),
+            deadCache: $this->deadCache,
+        );
+
+        $e = $this->assertThrows(
+            QueryException::class,
+            static fn () => $manager->connection(writable: false)->query('SELECT * FROM missing WHERE name = ?', ['secret']),
+        );
+
+        $this->assertSame(['[redacted]'], $e->bindings);
+    }
+
+    public function testInsertChunkedKeepsRowValuesOutOfTheTraceArguments(): void
+    {
+        $factory = new ScriptedConnectionFactory();
+        $factory->expectSuccess('primary.internal', 0, Connection::open('sqlite::memory:'));
+
+        $manager = new ConnectionManager(
+            defaultName: 'master',
+            configs: [
+                'master' => [
+                    'driver'   => 'mysql',
+                    'host'     => 'primary.internal',
+                    'database' => 'app',
+                ],
+            ],
+            factory: $factory,
+            replicaSelectors: new ReplicaSelectorRegistry(['random' => $this->selector]),
+            deadCache: $this->deadCache,
+        );
+
+        // Without this, getTrace() carries no arguments and the assertion on them passes vacuously.
+        $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            $e = $this->assertThrows(
+                QueryException::class,
+                static fn () => $manager->insertChunked('missing', [['name' => 'secret']]),
+            );
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $ignoreArgs);
+        }
+
+        $arguments = [];
+        foreach ($e->getTrace() as $frame) {
+            if (($frame['class'] ?? '') === ConnectionManager::class && $frame['function'] === 'insertChunked') {
+                $arguments = $frame['args'] ?? [];
+            }
+        }
+
+        $this->assertSame('missing', $arguments[0] ?? null);
+        $this->assertInstanceOf(SensitiveParameterValue::class, $arguments[1] ?? null);
     }
 
     public function testSlowQueryThresholdFromPoolConfigMakesASlowQueryWarn(): void
