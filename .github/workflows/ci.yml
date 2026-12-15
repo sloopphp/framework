@@ -11,6 +11,9 @@ jobs:
     name: Tests (PHP ${{ matrix.php }} / ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
+      # Each PHP version and OS reports its own result. Without this, a failure
+      # on 8.6 (not a required check) would cancel the required 8.5 jobs.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         php: ['8.5', '8.6']
