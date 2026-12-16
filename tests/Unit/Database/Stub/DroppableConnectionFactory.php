@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Sloop\Tests\Unit\Database\Stub;
 
 use LogicException;
+use PDOException;
 use Sloop\Database\Config\ValidatedConfig;
 use Sloop\Database\Connection;
+use Sloop\Database\Exception\DatabaseException;
+use Sloop\Database\Exception\ExceptionFactory;
 use Sloop\Database\Factory\ConnectionFactory;
 
 /**
@@ -15,7 +18,8 @@ use Sloop\Database\Factory\ConnectionFactory;
  * A real factory builds a new Connection each time it is asked, also for the
  * health check of a replica that the manager already holds a connection to.
  * Sharing the handle is what lets a test make "the server" drop every
- * Connection opened to it at once.
+ * Connection opened to it at once. A server that is gone refuses to connect;
+ * a session that was cut is replaced by a working one.
  */
 final class DroppableConnectionFactory implements ConnectionFactory
 {
@@ -42,16 +46,28 @@ final class DroppableConnectionFactory implements ConnectionFactory
     /**
      * Open a new Connection over the handle registered for the config's host:port.
      *
-     * @param  ValidatedConfig $config     Validated config the manager passes to the factory
-     * @param  string          $name       Pool name
-     * @param  bool            $persistent Persistent flag (unused)
+     * @param  ValidatedConfig   $config     Validated config the manager passes to the factory
+     * @param  string            $name       Pool name
+     * @param  bool              $persistent Persistent flag (unused)
      * @return Connection
-     * @throws LogicException  When no handle is registered for the config's host:port
+     * @throws LogicException    When no handle is registered for the config's host:port
+     * @throws DatabaseException When the server behind the handle is gone
      */
     public function make(ValidatedConfig $config, string $name, bool $persistent): Connection
     {
         $key = $config->host . ':' . ($config->port ?? 0);
 
-        return new Connection($this->handles[$key] ?? throw new LogicException('DroppableConnectionFactory: no handle for ' . $key), $name);
+        $handle = $this->handles[$key] ?? throw new LogicException('DroppableConnectionFactory: no handle for ' . $key);
+
+        if ($handle->gone) {
+            $e            = new PDOException('SQLSTATE[HY000] [2002] Connection refused');
+            $e->errorInfo = ['HY000', 2002, 'Connection refused'];
+
+            throw ExceptionFactory::fromPDOException($e, $name);
+        }
+
+        $handle->cut = false;
+
+        return new Connection($handle, $name);
     }
 }

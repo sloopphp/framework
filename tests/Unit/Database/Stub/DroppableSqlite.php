@@ -12,17 +12,21 @@ use PDOStatement;
 /**
  * An in-memory SQLite handle that can be made to behave as if the server dropped it.
  *
- * Once $gone is true every statement, commit and rollback fails the way MySQL
- * and MariaDB answer on a connection the server has closed (error 2006). The
- * transaction state is left as it was, as PDO leaves it: inTransaction() keeps
- * answering true, also after a rollback that failed.
+ * Once $gone or $cut is true every statement, commit and rollback fails the way
+ * MySQL and MariaDB answer on a connection the server has closed (error 2006).
+ * The transaction state is left as it was, as PDO leaves it: inTransaction()
+ * keeps answering true, also after a rollback that failed. $gone stands for a
+ * server that is down, so no new connection opens either; $cut for a session
+ * that was closed while the server stays up.
  */
 final class DroppableSqlite extends Sqlite
 {
     public bool $gone = false;
 
+    public bool $cut = false;
+
     /**
-     * How many statements, commits and rollbacks have been turned away because the handle is gone.
+     * How many statements, commits and rollbacks have been turned away, for whatever reason.
      */
     public int $turnedAway = 0;
 
@@ -100,7 +104,7 @@ final class DroppableSqlite extends Sqlite
             throw $e;
         }
 
-        if (!$this->gone) {
+        if (!$this->gone && !$this->cut) {
             return;
         }
 

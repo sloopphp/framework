@@ -121,16 +121,9 @@ final class Connection
     private bool $lost = false;
 
     /**
-     * Whether commit() or rollback() has been called since begin(), whether or not it worked.
+     * Whether commit() or rollback() has failed since begin() on this connection after it was lost.
      */
-    private bool $transactionCloseAttempted = false;
-
-    /**
-     * Told when a statement fails because the server is gone.
-     *
-     * @var (Closure(DatabaseConnectionException): void)|null
-     */
-    private ?Closure $connectionLostListener = null;
+    private bool $transactionCloseFailed = false;
 
     /**
      * Grammar handed to every query builder this connection starts.
@@ -475,20 +468,7 @@ final class Connection
     }
 
     /**
-     * Tell $listener each time a statement on this connection fails because the server is gone.
-     *
-     * @internal Called by ConnectionManager when it opens a replica connection.
-     *
-     * @param  Closure(DatabaseConnectionException): void $listener Called with the exception that is about to be thrown
-     * @return void
-     */
-    public function onConnectionLost(Closure $listener): void
-    {
-        $this->connectionLostListener = $listener;
-    }
-
-    /**
-     * Record that the server behind this connection is known to be gone.
+     * Record that this connection is known to be of no further use.
      *
      * @internal Called by ConnectionManager when a health check finds the replica behind a held connection down.
      *
@@ -500,11 +480,13 @@ final class Connection
     }
 
     /**
-     * Whether the server is gone and no open transaction is left to wait for.
+     * Whether the connection is lost and no open transaction is left to wait for.
      *
      * A dropped connection still answers inTransaction() with true, also after
-     * a rollback() that failed, so the end of the transaction is told by
-     * commit() or rollback() having been called rather than by that answer.
+     * a rollback() that failed, so a commit() or rollback() that failed on a
+     * lost connection counts as the end of its transaction. A transaction
+     * closed by SQL alone on a lost connection cannot be told apart from one
+     * still open.
      *
      * @internal Read by ConnectionManager to decide when to stop handing this connection out.
      *
@@ -512,11 +494,11 @@ final class Connection
      */
     public function isLostAndFinished(): bool
     {
-        return $this->lost && (!$this->pdo->inTransaction() || $this->transactionCloseAttempted);
+        return $this->lost && (!$this->pdo->inTransaction() || $this->transactionCloseFailed);
     }
 
     /**
-     * Note a statement failure, and tell the listener when it means the server is gone.
+     * Note a statement failure, and remember when it means the connection is lost.
      *
      * @param  DatabaseException $e Exception about to be thrown
      * @return DatabaseException The same exception
@@ -525,8 +507,21 @@ final class Connection
     {
         if ($e instanceof DatabaseConnectionException && !\in_array($e->driverCode, self::REFUSAL_ERROR_CODES, true)) {
             $this->lost = true;
-            $this->connectionLostListener?->__invoke($e);
         }
+
+        return $e;
+    }
+
+    /**
+     * Note a failed COMMIT or ROLLBACK, which ends the wait for the transaction of a lost connection.
+     *
+     * @param  DatabaseException $e Failure of the COMMIT or ROLLBACK
+     * @return DatabaseException The same exception
+     */
+    private function noteCloseFailure(DatabaseException $e): DatabaseException
+    {
+        $this->noteFailure($e);
+        $this->transactionCloseFailed = $this->lost;
 
         return $e;
     }
@@ -1199,7 +1194,7 @@ final class Connection
             throw new LogicException('Cannot begin a transaction while another is active (nesting is not supported).');
         }
 
-        $this->transactionCloseAttempted = false;
+        $this->transactionCloseFailed = false;
         $this->clearLeftoverSessionState();
 
         $setTransaction = $level->toSqlStatement();
@@ -1231,12 +1226,10 @@ final class Connection
             throw new LogicException('Cannot commit: no active transaction.');
         }
 
-        $this->transactionCloseAttempted = true;
-
         try {
             $this->pdo->commit();
         } catch (PDOException $e) {
-            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'COMMIT'));
+            throw $this->noteCloseFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'COMMIT'));
         }
     }
 
@@ -1253,12 +1246,10 @@ final class Connection
             throw new LogicException('Cannot rollback: no active transaction.');
         }
 
-        $this->transactionCloseAttempted = true;
-
         try {
             $this->pdo->rollBack();
         } catch (PDOException $e) {
-            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'ROLLBACK'));
+            throw $this->noteCloseFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'ROLLBACK'));
         }
     }
 
@@ -1514,12 +1505,15 @@ final class Connection
      */
     private function rollbackAndNormalize(Throwable $e): Throwable
     {
-        if ($this->pdo->inTransaction()) {
-            $this->transactionCloseAttempted = true;
+        $normalized = $e instanceof PDOException
+            ? $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName))
+            : $e;
 
+        if ($this->pdo->inTransaction()) {
             try {
                 $this->pdo->rollBack();
             } catch (PDOException $rollbackError) {
+                $this->noteCloseFailure(ExceptionFactory::fromPDOException($rollbackError, $this->connectionName, 'ROLLBACK'));
                 $this->logger?->warning(
                     'rollback failed during exception unwind',
                     [
@@ -1532,9 +1526,7 @@ final class Connection
             }
         }
 
-        return $e instanceof PDOException
-            ? $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName))
-            : $e;
+        return $normalized;
     }
 
     /**

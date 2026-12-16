@@ -96,10 +96,10 @@ final class ConnectionManager
     /**
      * Cached replica Connection instances keyed by pool name.
      *
-     * Replica selection runs once per pool until the replica turns out to be
-     * gone: once a healthy replica is found, subsequent connection(writable: false)
+     * Replica selection runs once per pool until the held connection is lost:
+     * once a healthy replica is found, subsequent connection(writable: false)
      * calls reuse it, until a statement on it fails with a connection error or a
-     * probeReplicas() finds it down and its transaction, if any, is closed.
+     * probeReplicas() finds it down, and its transaction, if any, is closed.
      *
      * @var array<string, Connection>
      */
@@ -353,7 +353,8 @@ final class ConnectionManager
      * Return the cached replica Connection, or run the selection loop on first access.
      *
      * Selection flow:
-     * 1. Filter out replicas marked dead in the cache
+     * 1. Filter out replicas marked dead in the cache, and the one whose held
+     *    connection was just lost
      * 2. ReplicaSelector picks one of the survivors
      * 3. Connect via ConnectionFactory; if health_check is on, verify with
      *    Connection::ping(); on persistent pools, roll back a residual transaction
@@ -371,12 +372,16 @@ final class ConnectionManager
      */
     private function getReplicaConnection(string $name): Connection
     {
+        $lost = null;
+
         if (isset($this->replicaConnections[$name])) {
             if (!$this->replicaConnections[$name]->isLostAndFinished()) {
                 return $this->replicaConnections[$name];
             }
 
-            // The server behind it is gone and no transaction is left to finish on it: choose again.
+            // No transaction is left to finish on the lost connection: choose again, this once without
+            // its replica. A lost connection does not say the server is down, so nothing is marked.
+            $lost = $this->replicaEndpoints[$name];
             unset($this->replicaConnections[$name], $this->replicaEndpoints[$name]);
         }
 
@@ -387,7 +392,7 @@ final class ConnectionManager
             return $this->getPrimaryConnection($name);
         }
 
-        [$candidates, $errors] = $this->partitionByDeadCache($pool);
+        [$candidates, $errors] = $this->partitionByDeadCache($pool, $lost);
         $attempts              = 0;
 
         while ($candidates !== [] && $attempts < $pool->maxConnectionAttempts) {
@@ -410,7 +415,6 @@ final class ConnectionManager
                 }
 
                 $this->recoverResidualTransaction($connection, $pool);
-                $connection->onConnectionLost(fn (DatabaseConnectionException $lost) => $this->recordReplicaFailure($pool, $picked, $lost));
                 $this->replicaConnections[$name] = $connection;
                 $this->replicaEndpoints[$name]   = $picked;
 
@@ -764,22 +768,28 @@ final class ConnectionManager
     }
 
     /**
-     * Partition replicas into alive candidates and dead-cache skip messages.
+     * Partition replicas into alive candidates and skip messages.
      *
      * Skipped entries are recorded as preformatted error strings so they can be
      * appended to the cumulative diagnostic message that surfaces when every
      * connection attempt (replica + primary fallback) fails.
      *
      * @param  PoolConfig                                       $pool Pool config (provides replica list and pool name)
+     * @param  ValidatedConfig|null                             $lost Replica to leave out because its held connection was just lost
      * @return array{0: list<ValidatedConfig>, 1: list<string>} [alive in declaration order, skip messages]
      */
-    private function partitionByDeadCache(PoolConfig $pool): array
+    private function partitionByDeadCache(PoolConfig $pool, ?ValidatedConfig $lost): array
     {
         $alive   = [];
         $skipped = [];
         foreach ($pool->replicas as $replica) {
             if ($this->deadCache->isDead($replica->host, $replica->port ?? self::DEFAULT_MYSQL_PORT, $pool->name)) {
                 $skipped[] = $replica->host . ':' . ($replica->port ?? '?') . ' → skipped (dead-cache)';
+
+                continue;
+            }
+            if ($lost !== null && $this->sameServer($lost, $replica)) {
+                $skipped[] = $replica->host . ':' . ($replica->port ?? '?') . ' → skipped (connection lost)';
 
                 continue;
             }
