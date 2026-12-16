@@ -12,7 +12,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       # Each PHP version and OS reports its own result. Without this, a failure
-      # on 8.6 (not a required check) would cancel the required 8.5 jobs.
+      # in one job would cancel the others, so a failure on one PHP version
+      # would hide the result of the other.
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
