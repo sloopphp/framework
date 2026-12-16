@@ -243,14 +243,44 @@ final class FormBodyTest extends TestCase
     #[DataProvider('overLimitWarningProvider')]
     public function testKeepsTheWarningThatTheBodyIsOverTheLimitOutOfTheOutput(string $warning): void
     {
+        // A warning whose message carries the words request_parse_body() uses
+        // when the body is over post_max_size. htmlspecialchars() puts an
+        // unknown charset name into its E_WARNING; file_get_contents() stopped
+        // putting the path in on PHP 8.6.
+        $raiseWarning = static function () use ($warning): void {
+            self::assertSame('x', htmlspecialchars('x', \ENT_QUOTES, $warning));
+        };
+
+        // The stand-in really raises the warning, so the check after parse()
+        // cannot pass just because no warning was raised.
+        $raised = new class () {
+            public int $count = 0;
+
+            public string $message = '';
+        };
+        set_error_handler(
+            static function (int $errno, string $message) use ($raised): bool {
+                $raised->count++;
+                $raised->message = $message;
+
+                return true;
+            },
+            \E_WARNING,
+        );
+        try {
+            $raiseWarning();
+        } finally {
+            restore_error_handler();
+        }
+        $this->assertSame(1, $raised->count);
+        $this->assertStringContainsString($warning, $raised->message);
+
         error_clear_last();
 
         $request = FormBody::parse(
             $this->request('PUT', 'application/x-www-form-urlencoded'),
-            static function () use ($warning): array {
-                // A warning whose message carries the words request_parse_body()
-                // uses when the body is over post_max_size.
-                file_get_contents('/nonexistent/' . $warning);
+            static function () use ($raiseWarning): array {
+                $raiseWarning();
 
                 return [[], []];
             },
