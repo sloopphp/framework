@@ -52,10 +52,11 @@ final readonly class ReadConnectionRoute implements ConnectionRoute
      * Run the read on the pool's read connection, once more on another one if the server turns out to be gone.
      *
      * Only a read that fails with a connection error is run again, and only
-     * once, on the connection the pool hands out next. A connection inside a
-     * transaction stays the one handed out, and so does one when no other
-     * replica is left; there the failure is thrown as it is. A failure to
-     * obtain a connection is not run again either.
+     * once, on the connection the pool hands out next: another replica, or the
+     * primary when no replica is left, as for any read the pool routes. A
+     * connection that stays the one handed out, such as one inside a
+     * transaction, is not run on again; there the failure is thrown as it is.
+     * A failure to obtain a connection is not run again either.
      *
      * @template T
      * @param  Closure(Connection): T      $read Read to run

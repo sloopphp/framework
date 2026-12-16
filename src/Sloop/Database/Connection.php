@@ -48,6 +48,18 @@ use ValueError;
 final class Connection
 {
     /**
+     * Driver error codes of DatabaseConnectionException that do not mean the server is gone.
+     *
+     * The server answered and refused: the account may not use the database
+     * (1044), the credentials were refused (1045) or the database does not
+     * exist (1049). A statement on a connection that is up, such as `USE` of
+     * a database that is not there, can fail with these too.
+     *
+     * @var list<int>
+     */
+    private const array REFUSAL_ERROR_CODES = [1044, 1045, 1049];
+
+    /**
      * sloop's minimum PDO attribute defaults applied by open().
      *
      * @var array<int, mixed>
@@ -511,7 +523,7 @@ final class Connection
      */
     private function noteFailure(DatabaseException $e): DatabaseException
     {
-        if ($e instanceof DatabaseConnectionException) {
+        if ($e instanceof DatabaseConnectionException && !\in_array($e->driverCode, self::REFUSAL_ERROR_CODES, true)) {
             $this->lost = true;
             $this->connectionLostListener?->__invoke($e);
         }

@@ -27,6 +27,11 @@ final class DroppableSqlite extends Sqlite
     public int $turnedAway = 0;
 
     /**
+     * Driver error code to fail the next statement with while the handle is up, or null for none.
+     */
+    public ?int $failNextWith = null;
+
+    /**
      * Open an in-memory database with exceptions on and rows as associative arrays.
      */
     public static function open(): self
@@ -84,6 +89,17 @@ final class DroppableSqlite extends Sqlite
 
     private function failWhenGone(): void
     {
+        if ($this->failNextWith !== null) {
+            $code               = $this->failNextWith;
+            $this->failNextWith = null;
+            $this->turnedAway++;
+
+            $e            = new PDOException('SQLSTATE[HY000]: General error: ' . $code . ' refused');
+            $e->errorInfo = ['HY000', $code, 'refused'];
+
+            throw $e;
+        }
+
         if (!$this->gone) {
             return;
         }

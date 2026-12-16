@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Unit\Database;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sloop\Database\Connection;
 use Sloop\Database\ConnectionManager;
@@ -48,7 +49,7 @@ final class ConnectionManagerReplicaRecoveryTest extends TestCase
      *
      * @param list<array{string, int}> $replicas Host and port of each replica, port 0 for none
      */
-    private function managerOver(array $replicas = [['replica-a.internal', 0], ['replica-b.internal', 0]]): ConnectionManager
+    private function managerOver(array $replicas = [['replica-a.internal', 0], ['replica-b.internal', 0]], ?InMemoryDeadReplicaCache $deadCache = null): ConnectionManager
     {
         $factory = new DroppableConnectionFactory();
         $factory->serve('primary.internal', 0, $this->primary);
@@ -73,7 +74,7 @@ final class ConnectionManagerReplicaRecoveryTest extends TestCase
             ],
             factory: $factory,
             replicaSelectors: new ReplicaSelectorRegistry(['random' => new FixedReplicaSelector()]),
-            deadCache: new InMemoryDeadReplicaCache(),
+            deadCache: $deadCache ?? new InMemoryDeadReplicaCache(),
         );
     }
 
@@ -274,6 +275,39 @@ final class ConnectionManagerReplicaRecoveryTest extends TestCase
         $this->assertThrows(QueryException::class, static fn () => $held->query('SELECT * FROM missing'));
 
         $this->assertSame($held, $manager->connection(writable: false));
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function refusalCodes(): array
+    {
+        return ['no access to the database' => [1044], 'credentials refused' => [1045], 'database missing' => [1049]];
+    }
+
+    #[DataProvider('refusalCodes')]
+    public function testAStatementTheServerRefusesDoesNotLeaveTheReplicaNorRunAgain(int $code): void
+    {
+        $manager = $this->managerOver();
+        $held    = $manager->connection(writable: false);
+
+        $this->first->failNextWith = $code;
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $manager->select('id')->from('t')->get());
+
+        $this->assertSame($held, $manager->connection(writable: false));
+        $this->assertSame(1, $this->first->turnedAway);
+    }
+
+    public function testASelectMovesToThePrimaryWhenNoOtherReplicaIsLeft(): void
+    {
+        $deadCache = new InMemoryDeadReplicaCache();
+        $deadCache->markServerDead('replica-b.internal', 3306, 300);
+        $manager = $this->managerOver(deadCache: $deadCache);
+        $this->assertSame(1, $this->idOfHeldReplica($manager));
+
+        $this->first->gone = true;
+
+        $this->assertSame([['id' => 3]], $manager->select('id')->from('t')->get());
     }
 
     public function testAConnectionNobodyListensToStillReportsALostServer(): void
