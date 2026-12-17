@@ -17,10 +17,10 @@ use Sloop\Database\Exception\DatabaseException;
  * ConnectionManager::connection(writable: false), so what that method decides
  * per call decides where the statement runs — an open transaction on the
  * primary wins over the read route. What it decides once per pool it keeps:
- * the replica is chosen on the first read and reused until its server turns
- * out to be gone (a statement fails with a connection error, or
- * ConnectionManager::probeReplicas() finds it down), so the selector and the
- * dead-replica cache do not run again here until then.
+ * the replica is chosen on the first read and reused until its connection is
+ * lost (a statement fails with a connection error, or
+ * ConnectionManager::probeReplicas() finds its server down), so the selector
+ * and the dead-replica cache do not run again here until then.
  *
  * @internal Built by ConnectionManager::select().
  */
@@ -49,20 +49,20 @@ final readonly class ReadConnectionRoute implements ConnectionRoute
     }
 
     /**
-     * Run the read on the pool's read connection, once more on another one if the server turns out to be gone.
+     * Run the read on the pool's read connection, once more on another replica if the connection is lost.
      *
      * Only a read that fails with a connection error is run again, and only
-     * once, on the connection the pool hands out next: another replica, or the
-     * primary when no replica is left, as for any read the pool routes. A
-     * connection that stays the one handed out, such as one inside a
-     * transaction, is not run on again; there the failure is thrown as it is.
-     * A failure to obtain a connection is not run again either.
+     * once, on another replica. The primary never takes it over: a statement
+     * that breaks its connection would break the primary's too. A connection
+     * that stays the one handed out, such as one inside a transaction, is not
+     * run on again; there, and when no other replica can be reached, the
+     * failure is thrown as it is.
      *
      * @template T
      * @param  Closure(Connection): T      $read Read to run
      * @return T
      * @throws DatabaseConfigException     When the default pool name is not defined or its config is malformed
-     * @throws DatabaseConnectionException When no connection can be obtained, or the read fails because the server is gone and cannot be moved off
+     * @throws DatabaseConnectionException When no connection can be obtained, or the read fails because the connection is lost and no other replica can be reached
      * @throws DatabaseException           When the read fails, or a persistent primary carries a residual transaction that cannot be rolled back
      */
     public function runRead(#[SensitiveParameter] Closure $read): mixed
@@ -74,9 +74,9 @@ final readonly class ReadConnectionRoute implements ConnectionRoute
         } catch (DatabaseConnectionException $e) {
             // The pool keeps handing out a connection that is still inside a
             // transaction, so a read in a transaction finds no other one here.
-            $next = $this->connection();
+            $next = $this->connections->otherReplicaForRetry($connection);
 
-            if ($next === $connection) {
+            if ($next === null) {
                 throw $e;
             }
 

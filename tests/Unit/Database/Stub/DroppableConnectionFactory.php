@@ -31,6 +31,13 @@ final class DroppableConnectionFactory implements ConnectionFactory
     private array $handles = [];
 
     /**
+     * How many Connections have been opened, keyed by "host:port".
+     *
+     * @var array<string, int>
+     */
+    private array $opened = [];
+
+    /**
      * Register the handle every Connection to $host:$port is opened over.
      *
      * @param  string          $host   Host the test references
@@ -41,6 +48,18 @@ final class DroppableConnectionFactory implements ConnectionFactory
     public function serve(string $host, int $port, DroppableSqlite $handle): void
     {
         $this->handles[$host . ':' . $port] = $handle;
+    }
+
+    /**
+     * How many times a Connection to $host:$port has been asked for, whether or not it opened.
+     *
+     * @param  string $host Host the test references
+     * @param  int    $port Port the test references (0 when the config leaves it out)
+     * @return int
+     */
+    public function attempts(string $host, int $port): int
+    {
+        return $this->opened[$host . ':' . $port] ?? 0;
     }
 
     /**
@@ -56,6 +75,8 @@ final class DroppableConnectionFactory implements ConnectionFactory
     public function make(ValidatedConfig $config, string $name, bool $persistent): Connection
     {
         $key = $config->host . ':' . ($config->port ?? 0);
+
+        $this->opened[$key] = ($this->opened[$key] ?? 0) + 1;
 
         $handle = $this->handles[$key] ?? throw new LogicException('DroppableConnectionFactory: no handle for ' . $key);
 

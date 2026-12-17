@@ -48,7 +48,7 @@ use ValueError;
 final class Connection
 {
     /**
-     * Driver error codes of DatabaseConnectionException that do not mean the server is gone.
+     * Driver error codes of DatabaseConnectionException that do not mean the connection is lost.
      *
      * The server answered and refused: the account may not use the database
      * (1044), the credentials were refused (1045) or the database does not
@@ -116,7 +116,7 @@ final class Connection
     private bool $redactsExceptionBindings = false;
 
     /**
-     * Whether a statement on this connection has failed because the server is gone.
+     * Whether this connection is known to be lost: a statement failed with a connection error, or a probe found its server down.
      */
     private bool $lost = false;
 
