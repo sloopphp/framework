@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sloop\Database;
 
+use Closure;
+use SensitiveParameter;
 use Sloop\Database\Exception\DatabaseConfigException;
 use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\DatabaseException;
@@ -41,5 +43,20 @@ final readonly class WriteConnectionRoute implements ConnectionRoute
     public function connection(): Connection
     {
         return $this->connections->connection(writable: true);
+    }
+
+    /**
+     * Run the write-side read on the pool's primary.
+     *
+     * @template T
+     * @param  Closure(Connection): T      $read Read to run
+     * @return T
+     * @throws DatabaseConfigException     When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException When the connection cannot be obtained
+     * @throws DatabaseException           When the read fails, or a persistent primary carries a residual transaction that cannot be rolled back
+     */
+    public function runRead(#[SensitiveParameter] Closure $read): mixed
+    {
+        return $read($this->connection());
     }
 }

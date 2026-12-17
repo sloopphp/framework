@@ -48,6 +48,18 @@ use ValueError;
 final class Connection
 {
     /**
+     * Driver error codes of DatabaseConnectionException that do not mean the connection is lost.
+     *
+     * The server answered and refused: the account may not use the database
+     * (1044), the credentials were refused (1045) or the database does not
+     * exist (1049). A statement on a connection that is up, such as `USE` of
+     * a database that is not there, can fail with these too.
+     *
+     * @var list<int>
+     */
+    private const array REFUSAL_ERROR_CODES = [1044, 1045, 1049];
+
+    /**
      * sloop's minimum PDO attribute defaults applied by open().
      *
      * @var array<int, mixed>
@@ -102,6 +114,16 @@ final class Connection
      * @var bool
      */
     private bool $redactsExceptionBindings = false;
+
+    /**
+     * Whether this connection is known to be lost: a statement failed with a connection error, or a probe found its server down.
+     */
+    private bool $lost = false;
+
+    /**
+     * Whether commit() or rollback() has failed since begin() because the connection is lost.
+     */
+    private bool $transactionCloseFailed = false;
 
     /**
      * Grammar handed to every query builder this connection starts.
@@ -443,6 +465,79 @@ final class Connection
     public function redactExceptionBindings(): void
     {
         $this->redactsExceptionBindings = true;
+    }
+
+    /**
+     * Record that this connection is known to be of no further use.
+     *
+     * @internal Called by ConnectionManager when a health check finds the replica behind a held connection down.
+     *
+     * @return void
+     */
+    public function markLost(): void
+    {
+        $this->lost = true;
+    }
+
+    /**
+     * Whether the connection is lost and no open transaction is left to wait for.
+     *
+     * A dropped connection still answers inTransaction() with true, also after
+     * a rollback() that failed, so a commit() or rollback() that failed on a
+     * lost connection counts as the end of its transaction. A transaction
+     * closed by SQL alone on a lost connection cannot be told apart from one
+     * still open.
+     *
+     * @internal Read by ConnectionManager to decide when to stop handing this connection out.
+     *
+     * @return bool
+     */
+    public function isLostAndFinished(): bool
+    {
+        return $this->lost && (!$this->pdo->inTransaction() || $this->transactionCloseFailed);
+    }
+
+    /**
+     * Note a statement failure, and remember when it means the connection is lost.
+     *
+     * @param  DatabaseException $e Exception about to be thrown
+     * @return DatabaseException The same exception
+     */
+    private function noteFailure(DatabaseException $e): DatabaseException
+    {
+        if (self::meansConnectionLost($e)) {
+            $this->lost = true;
+        }
+
+        return $e;
+    }
+
+    /**
+     * Whether a failure says the connection is no longer usable.
+     *
+     * @param  DatabaseException $e Failure of a statement
+     * @return bool
+     */
+    private static function meansConnectionLost(DatabaseException $e): bool
+    {
+        return $e instanceof DatabaseConnectionException && !\in_array($e->driverCode, self::REFUSAL_ERROR_CODES, true);
+    }
+
+    /**
+     * Note a failed COMMIT or ROLLBACK, which ends the wait for the transaction when it failed because the connection is lost.
+     *
+     * A COMMIT that fails for another reason, such as a deadlock, leaves the
+     * transaction to the caller, also on a connection a probe has given up on.
+     *
+     * @param  DatabaseException $e Failure of the COMMIT or ROLLBACK
+     * @return DatabaseException The same exception
+     */
+    private function noteCloseFailure(DatabaseException $e): DatabaseException
+    {
+        $this->noteFailure($e);
+        $this->transactionCloseFailed = self::meansConnectionLost($e);
+
+        return $e;
     }
 
     /**
@@ -1113,6 +1208,7 @@ final class Connection
             throw new LogicException('Cannot begin a transaction while another is active (nesting is not supported).');
         }
 
+        $this->transactionCloseFailed = false;
         $this->clearLeftoverSessionState();
 
         $setTransaction = $level->toSqlStatement();
@@ -1127,7 +1223,7 @@ final class Connection
                 $this->discardPendingLevel();
             }
 
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, 'BEGIN');
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'BEGIN'));
         }
     }
 
@@ -1147,7 +1243,7 @@ final class Connection
         try {
             $this->pdo->commit();
         } catch (PDOException $e) {
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, 'COMMIT');
+            throw $this->noteCloseFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'COMMIT'));
         }
     }
 
@@ -1167,7 +1263,7 @@ final class Connection
         try {
             $this->pdo->rollBack();
         } catch (PDOException $e) {
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, 'ROLLBACK');
+            throw $this->noteCloseFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'ROLLBACK'));
         }
     }
 
@@ -1423,10 +1519,15 @@ final class Connection
      */
     private function rollbackAndNormalize(Throwable $e): Throwable
     {
+        $normalized = $e instanceof PDOException
+            ? $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName))
+            : $e;
+
         if ($this->pdo->inTransaction()) {
             try {
                 $this->pdo->rollBack();
             } catch (PDOException $rollbackError) {
+                $this->noteCloseFailure(ExceptionFactory::fromPDOException($rollbackError, $this->connectionName, 'ROLLBACK'));
                 $this->logger?->warning(
                     'rollback failed during exception unwind',
                     [
@@ -1439,9 +1540,7 @@ final class Connection
             }
         }
 
-        return $e instanceof PDOException
-            ? ExceptionFactory::fromPDOException($e, $this->connectionName)
-            : $e;
+        return $normalized;
     }
 
     /**
@@ -1485,7 +1584,7 @@ final class Connection
         try {
             $statement = $this->pdo->query('SELECT VERSION()');
         } catch (PDOException $e) {
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, 'SELECT VERSION()');
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'SELECT VERSION()'));
         }
 
         // Defensive: unreachable under ERRMODE_EXCEPTION (contractual for open()),
@@ -1505,7 +1604,7 @@ final class Connection
         try {
             $this->pdo->exec($sql);
         } catch (PDOException $e) {
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, $sql);
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, $sql));
         }
     }
 
@@ -1716,7 +1815,7 @@ final class Connection
                 ? array_map(static fn (): string => '[redacted]', $bindings)
                 : $bindings;
 
-            throw ExceptionFactory::fromPDOException($e, $this->connectionName, $sql, $carried);
+            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, $sql, $carried));
         }
     }
 

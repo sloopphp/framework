@@ -33,7 +33,7 @@ use Sloop\Database\Replica\ReplicaSelectorRegistry;
  * (primary + optional replica list + pool-level behavior keys) via
  * ConnectionConfigResolver::validatePool(). Connections are built through
  * the injected ConnectionFactory the first time they are requested and
- * cached so a single request reuses one PDO instance per pool name.
+ * cached so a pool's primary is built once and a replica connection is held until it is lost.
  *
  * connection() routing:
  * - $writable === true  → primary
@@ -96,12 +96,21 @@ final class ConnectionManager
     /**
      * Cached replica Connection instances keyed by pool name.
      *
-     * Replica selection runs at most once per pool per request: once a healthy
-     * replica is found, subsequent connection(writable: false) calls reuse it.
+     * Replica selection runs once per pool until the held connection is lost:
+     * once a healthy replica is found, subsequent connection(writable: false)
+     * calls reuse it, until a statement on it fails with a connection error or a
+     * probeReplicas() finds it down, and its transaction, if any, is closed.
      *
      * @var array<string, Connection>
      */
     private array $replicaConnections = [];
+
+    /**
+     * Config of the replica each cached replica Connection was opened to, keyed by pool name.
+     *
+     * @var array<string, ValidatedConfig>
+     */
+    private array $replicaEndpoints = [];
 
     /**
      * Construct a new ConnectionManager.
@@ -152,6 +161,44 @@ final class ConnectionManager
         }
 
         return $this->getPrimaryConnection($this->defaultName);
+    }
+
+    /**
+     * Return the connection another replica would read on after $failed failed, or null when there is none.
+     *
+     * Null for a read that stays where it is: inside a transaction on the
+     * primary, on a connection that is still in use (an open transaction, a
+     * refusal rather than a loss), on a pool without replicas, or when the only
+     * replica reachable is the one $failed ran on. The primary is never offered,
+     * and its connection is not opened to find out.
+     *
+     * @internal Called by ReadConnectionRoute::runRead().
+     *
+     * @param  Connection              $failed Connection the read just failed on
+     * @return Connection|null         The connection to run the read on once more
+     * @throws DatabaseConfigException When the default pool name is not defined or its config is malformed
+     */
+    public function otherReplicaForRetry(Connection $failed): ?Connection
+    {
+        $name = $this->defaultName;
+
+        if (isset($this->primaryConnections[$name]) && $this->primaryConnections[$name]->inTransaction()) {
+            return null;
+        }
+
+        $from = ($this->replicaConnections[$name] ?? null) === $failed ? $this->replicaEndpoints[$name] : null;
+
+        try {
+            $next = $this->getReplicaConnection($name, allowPrimary: false);
+        } catch (DatabaseConnectionException) {
+            return null;
+        }
+
+        if ($next === $failed || ($from !== null && $this->sameServer($from, $this->replicaEndpoints[$name]))) {
+            return null;
+        }
+
+        return $next;
     }
 
     /**
@@ -344,7 +391,8 @@ final class ConnectionManager
      * Return the cached replica Connection, or run the selection loop on first access.
      *
      * Selection flow:
-     * 1. Filter out replicas marked dead in the cache
+     * 1. Filter out replicas marked dead in the cache; the one whose held
+     *    connection was just lost is tried only after the others
      * 2. ReplicaSelector picks one of the survivors
      * 3. Connect via ConnectionFactory; if health_check is on, verify with
      *    Connection::ping(); on persistent pools, roll back a residual transaction
@@ -352,20 +400,27 @@ final class ConnectionManager
      *    and remove the candidate; loop until success, candidates exhausted,
      *    or max_connection_attempts reached
      * 5. When all replicas fail and attempts remain, fall back to primary
+     *    (unless $allowPrimary is false)
      * 6. If no healthy connection is found, throw DatabaseConnectionException
      *    with cumulative per-attempt error details
      *
-     * @param  string                      $name Pool name
+     * @param  string                      $name         Pool name
+     * @param  bool                        $allowPrimary Whether the primary may stand in when no replica can be reached
      * @return Connection
      * @throws DatabaseConfigException     When the name is undefined or config is malformed
      * @throws DatabaseConnectionException When all attempts (replica + fallback) fail
      */
-    private function getReplicaConnection(string $name): Connection
+    private function getReplicaConnection(string $name, bool $allowPrimary = true): Connection
     {
-        if (isset($this->replicaConnections[$name])) {
-            return $this->replicaConnections[$name];
+        $held = $this->replicaConnections[$name] ?? null;
+
+        if ($held?->isLostAndFinished() === false) {
+            return $held;
         }
 
+        // No transaction is left to finish on a lost connection: choose again, this once with its
+        // replica last. A lost connection does not say the server is down, so nothing is marked.
+        $lost = $this->releaseHeldReplica($name);
         $pool = $this->resolvePool($name);
 
         if ($pool->replicas === []) {
@@ -373,32 +428,21 @@ final class ConnectionManager
             return $this->getPrimaryConnection($name);
         }
 
-        [$candidates, $errors] = $this->partitionByDeadCache($pool);
-        $attempts              = 0;
+        [$candidates, $errors]         = $this->partitionByDeadCache($pool);
+        [$candidates, $lastCandidates] = $this->setLostReplicaLast($candidates, $lost);
+        $attempts = 0;
 
-        while ($candidates !== [] && $attempts < $pool->maxConnectionAttempts) {
+        while (($candidates !== [] || $lastCandidates !== []) && $attempts < $pool->maxConnectionAttempts) {
+            if ($candidates === []) {
+                [$candidates, $lastCandidates] = [$lastCandidates, []];
+            }
+
             $index  = $this->replicaSelectors->get($pool->replicaSelector)->pick($candidates);
             $picked = $candidates[$index];
             $attempts++;
 
             try {
-                $connection = $this->factory->make($picked, $name, $pool->persistent);
-                $this->applyLogger($connection, $pool);
-                $this->applyBindingRedaction($connection, $pool);
-                $this->applyQueryTimeout($connection, $pool);
-                $this->applyGrammar($connection, $pool);
-                $this->applyCastMode($connection, $pool);
-                $this->applyStrictMode($connection, $pool);
-                $this->applyMigrationsTable($connection, $pool);
-
-                if ($pool->healthCheck) {
-                    $connection->ping();
-                }
-
-                $this->recoverResidualTransaction($connection, $pool);
-                $this->replicaConnections[$name] = $connection;
-
-                return $connection;
+                return $this->openReplica($picked, $name, $pool);
             } catch (DatabaseException $e) {
                 $errors[] = $this->formatAttemptError($picked, $e);
                 $this->recordReplicaFailure($pool, $picked, $e);
@@ -406,7 +450,7 @@ final class ConnectionManager
             }
         }
 
-        if ($attempts < $pool->maxConnectionAttempts) {
+        if ($allowPrimary && $attempts < $pool->maxConnectionAttempts) {
             try {
                 return $this->getPrimaryConnection($name);
             } catch (DatabaseException $e) {
@@ -421,6 +465,68 @@ final class ConnectionManager
     }
 
     /**
+     * Open a connection to one replica, check it, and hold it as the pool's read connection.
+     *
+     * @param  ValidatedConfig   $replica Replica to connect to
+     * @param  string            $name    Pool name
+     * @param  PoolConfig        $pool    Pool config the connection is set up from
+     * @return Connection
+     * @throws DatabaseException When connecting, the health check or the rollback of a residual transaction fails
+     */
+    private function openReplica(ValidatedConfig $replica, string $name, PoolConfig $pool): Connection
+    {
+        $connection = $this->factory->make($replica, $name, $pool->persistent);
+        $this->applyLogger($connection, $pool);
+        $this->applyBindingRedaction($connection, $pool);
+        $this->applyQueryTimeout($connection, $pool);
+        $this->applyGrammar($connection, $pool);
+        $this->applyCastMode($connection, $pool);
+        $this->applyStrictMode($connection, $pool);
+        $this->applyMigrationsTable($connection, $pool);
+
+        if ($pool->healthCheck) {
+            $connection->ping();
+        }
+
+        $this->recoverResidualTransaction($connection, $pool);
+        $this->replicaConnections[$name] = $connection;
+        $this->replicaEndpoints[$name]   = $replica;
+
+        return $connection;
+    }
+
+    /**
+     * Forget the held replica connection and return the replica it was opened to.
+     *
+     * @param  string               $name Pool name
+     * @return ValidatedConfig|null The replica the connection was opened to, or null when none was held
+     */
+    private function releaseHeldReplica(string $name): ?ValidatedConfig
+    {
+        $endpoint = $this->replicaEndpoints[$name] ?? null;
+        unset($this->replicaConnections[$name], $this->replicaEndpoints[$name]);
+
+        return $endpoint;
+    }
+
+    /**
+     * Split the candidates into those to try first and the lost replica, to try after them.
+     *
+     * @param  list<ValidatedConfig>                                     $candidates Replicas still to try
+     * @param  ValidatedConfig|null                                      $lost       Replica whose held connection was just lost
+     * @return array{0: list<ValidatedConfig>, 1: list<ValidatedConfig>} [replicas to try first, the lost replica if it is among them]
+     */
+    private function setLostReplicaLast(array $candidates, ?ValidatedConfig $lost): array
+    {
+        $isLost = fn (ValidatedConfig $c): bool => $lost !== null && $this->sameServer($lost, $c);
+
+        return [
+            array_values(array_filter($candidates, static fn (ValidatedConfig $c): bool => !$isLost($c))),
+            array_values(array_filter($candidates, $isLost)),
+        ];
+    }
+
+    /**
      * Actively connect to every replica in a pool and report each result.
      *
      * Each replica is built via the ConnectionFactory and verified with
@@ -430,9 +536,11 @@ final class ConnectionManager
      * probe — recovery still depends on the cache TTL — and the dead-cache
      * filter is intentionally bypassed so operators can see when a previously
      * marked replica has recovered. Probe connections are not cached on the
-     * manager. Note that a replica connection already cached by a previous
-     * connection(writable: false) call is NOT evicted by a failed probe: the
-     * manager keeps serving it for the rest of the request/process.
+     * manager. A replica connection already cached by a previous
+     * connection(writable: false) call to a replica the probe finds down is
+     * not handed out again: the next call chooses another replica. While that
+     * connection is inside a transaction it stays until commit() or rollback()
+     * has been called on it.
      *
      * @param  string|null             $name Pool to probe; defaults to the configured default pool
      * @return array<string, bool>     host:port → true (probe succeeded) | false (probe failed)
@@ -458,6 +566,10 @@ final class ConnectionManager
             } catch (DatabaseException $e) {
                 $this->recordReplicaFailure($pool, $replica, $e);
                 $results[$key] = false;
+
+                if (isset($this->replicaEndpoints[$poolName]) && $this->sameServer($this->replicaEndpoints[$poolName], $replica)) {
+                    $this->replicaConnections[$poolName]->markLost();
+                }
             }
         }
 
@@ -795,6 +907,19 @@ final class ConnectionManager
         }
 
         $this->deadCache->markServerDead($replica->host, $port, $pool->deadCacheTtlSeconds);
+    }
+
+    /**
+     * Whether two replica configs name the same host and port.
+     *
+     * @param  ValidatedConfig $a One replica
+     * @param  ValidatedConfig $b Another replica
+     * @return bool
+     */
+    private function sameServer(ValidatedConfig $a, ValidatedConfig $b): bool
+    {
+        return $a->host === $b->host
+            && ($a->port ?? self::DEFAULT_MYSQL_PORT) === ($b->port ?? self::DEFAULT_MYSQL_PORT);
     }
 
     /**

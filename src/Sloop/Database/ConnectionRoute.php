@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sloop\Database;
 
+use Closure;
+use SensitiveParameter;
 use Sloop\Database\Exception\DatabaseConfigException;
 use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\DatabaseException;
@@ -36,4 +38,18 @@ interface ConnectionRoute
      * @throws DatabaseException           When a persistent connection carries a residual transaction that cannot be rolled back
      */
     public function connection(): Connection;
+
+    /**
+     * Run a read on the connection to use now.
+     *
+     * Only the route that asks a pool each time may run $read again, on another replica.
+     *
+     * @template T
+     * @param  Closure(Connection): T      $read Read to run, given the connection it runs on
+     * @return T                           Whatever $read returned
+     * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException When the connection cannot be obtained, or the read fails because the connection is lost
+     * @throws DatabaseException           When the read fails, or a persistent connection carries a residual transaction that cannot be rolled back
+     */
+    public function runRead(#[SensitiveParameter] Closure $read): mixed;
 }
