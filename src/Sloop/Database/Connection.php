@@ -121,7 +121,7 @@ final class Connection
     private bool $lost = false;
 
     /**
-     * Whether commit() or rollback() has failed since begin() on this connection after it was lost.
+     * Whether commit() or rollback() has failed since begin() because the connection is lost.
      */
     private bool $transactionCloseFailed = false;
 
@@ -505,7 +505,7 @@ final class Connection
      */
     private function noteFailure(DatabaseException $e): DatabaseException
     {
-        if ($e instanceof DatabaseConnectionException && !\in_array($e->driverCode, self::REFUSAL_ERROR_CODES, true)) {
+        if (self::meansConnectionLost($e)) {
             $this->lost = true;
         }
 
@@ -513,7 +513,21 @@ final class Connection
     }
 
     /**
-     * Note a failed COMMIT or ROLLBACK, which ends the wait for the transaction of a lost connection.
+     * Whether a failure says the connection is no longer usable.
+     *
+     * @param  DatabaseException $e Failure of a statement
+     * @return bool
+     */
+    private static function meansConnectionLost(DatabaseException $e): bool
+    {
+        return $e instanceof DatabaseConnectionException && !\in_array($e->driverCode, self::REFUSAL_ERROR_CODES, true);
+    }
+
+    /**
+     * Note a failed COMMIT or ROLLBACK, which ends the wait for the transaction when it failed because the connection is lost.
+     *
+     * A COMMIT that fails for another reason, such as a deadlock, leaves the
+     * transaction to the caller, also on a connection a probe has given up on.
      *
      * @param  DatabaseException $e Failure of the COMMIT or ROLLBACK
      * @return DatabaseException The same exception
@@ -521,7 +535,7 @@ final class Connection
     private function noteCloseFailure(DatabaseException $e): DatabaseException
     {
         $this->noteFailure($e);
-        $this->transactionCloseFailed = $this->lost;
+        $this->transactionCloseFailed = self::meansConnectionLost($e);
 
         return $e;
     }

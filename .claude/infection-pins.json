@@ -61,7 +61,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::transaction::1291": {
+        "Sloop\\Database\\Connection::transaction::1305": {
             "line": "int $backoffMs = 0,",
             "nth": 0,
             "count": 1
@@ -76,12 +76,12 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::setCastMode::542": {
+        "Sloop\\Database\\Connection::setCastMode::556": {
             "line": "if ($mode === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::query::707": {
+        "Sloop\\Database\\Connection::query::721": {
             "line": "if ($casts === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1
@@ -166,12 +166,12 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::castRow::875": {
+        "Sloop\\Database\\Connection::castRow::889": {
             "line": "return $row;",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::castForColumn::845": {
+        "Sloop\\Database\\Connection::castForColumn::859": {
             "line": "return null;",
             "nth": 0,
             "count": 2

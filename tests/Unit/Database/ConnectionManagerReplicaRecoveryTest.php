@@ -532,18 +532,20 @@ final class ConnectionManagerReplicaRecoveryTest extends TestCase
         $this->assertNotSame($held, $manager->connection(writable: false));
     }
 
-    public function testAHeldReplicaIsLeftOnceACommitOnALostConnectionFailsWithAnotherError(): void
+    public function testAHeldReplicaStaysWhenACommitFailsWithAnotherErrorAfterAProbeFoundItsServerDown(): void
     {
         $manager = $this->managerOver();
         $held    = $manager->connection(writable: false);
         $held->begin();
 
-        $this->first->cut = true;
-        $this->assertThrows(DatabaseConnectionException::class, static fn () => $held->query('SELECT 1'));
+        $this->first->gone = true;
+        $manager->probeReplicas();
+        $this->first->gone = false;
+
         $this->first->failNextWith = 1213;
         $this->assertThrows(DatabaseException::class, static fn () => $held->commit());
 
-        $this->assertNotSame($held, $manager->connection(writable: false));
+        $this->assertSame($held, $manager->connection(writable: false));
     }
 
     public function testTheWriteRouteRunsAReadOnThePrimary(): void
