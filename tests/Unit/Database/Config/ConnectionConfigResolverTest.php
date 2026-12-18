@@ -7,6 +7,7 @@ namespace Sloop\Tests\Unit\Database\Config;
 use PDO;
 use Pdo\Mysql as PdoMysql;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 use Sloop\Database\CastMode;
 use Sloop\Database\Config\ConnectionConfigResolver;
@@ -55,12 +56,11 @@ final class ConnectionConfigResolverTest extends TestCase
      * @param array<string, mixed> $config
      */
     #[DataProvider('validConfigProvider')]
+    #[DoesNotPerformAssertions]
     public function testValidateAcceptsValidConfig(array $config): void
     {
-        ConnectionConfigResolver::validate('master', $config);
-
         // No exception is success
-        $this->expectNotToPerformAssertions();
+        ConnectionConfigResolver::validate('master', $config);
     }
 
     public function testValidateRejectsUnknownKey(): void
