@@ -8,18 +8,27 @@ use PDO;
 use PDOStatement;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
+use Sloop\Database\Config\ConnectionConfigResolver;
+use Sloop\Database\Config\ValidatedConfig;
 use Sloop\Database\Connection;
 use Sloop\Database\ConnectionManager;
 use Sloop\Database\Dialect;
+use Sloop\Database\Exception\QueryException;
+use Sloop\Database\Factory\ConnectionFactory;
 use Sloop\Database\Factory\PdoConnectionFactory;
+use Sloop\Database\IsolationLevel;
 use Sloop\Database\Query\Expression;
 use Sloop\Database\Replica\InMemoryDeadReplicaCache;
 use Sloop\Database\Replica\RandomReplicaSelector;
 use Sloop\Database\Replica\ReplicaSelectorRegistry;
+use Sloop\Tests\Support\BeginAndRollbackFailingPdo;
 use Sloop\Tests\Support\IntegrationTestCase;
+use Sloop\Tests\Support\ThrowsAssertions;
 
 final class ConnectionManagerTest extends IntegrationTestCase
 {
+    use ThrowsAssertions;
+
     private const string READ_ROUTE_PREFIX = 'sloop_manager_';
 
     private const string READ_ROUTE_TABLE = self::READ_ROUTE_PREFIX . 'widgets';
@@ -533,6 +542,70 @@ final class ConnectionManagerTest extends IntegrationTestCase
             $this->assertFalse($connection->inTransaction());
         } finally {
             $pdo->exec('SET SESSION completion_type = DEFAULT');
+        }
+    }
+
+    public function testAPersistentConnectionDropsTheLevelTheOtherOneOfItsSessionFailedToDrop(): void
+    {
+        $config               = self::defaultConfig();
+        $config['persistent'] = true;
+        $config['read']       = [['host' => $config['host']]];
+
+        $factory = new class () implements ConnectionFactory {
+            private bool $primaryMade = false;
+
+            public function make(ValidatedConfig $config, string $name, bool $persistent): Connection
+            {
+                if ($this->primaryMade) {
+                    return new PdoConnectionFactory()->make($config, $name, $persistent);
+                }
+
+                $this->primaryMade = true;
+
+                // Opens the same persistent session as the real one, but its BEGIN fails and so does the ROLLBACK after the level was sent.
+                $pdo = new BeginAndRollbackFailingPdo(
+                    ConnectionConfigResolver::resolveDsn($config),
+                    $config->username,
+                    $config->password,
+                    ConnectionConfigResolver::resolvePdoOptions($config) + [
+                        PDO::ATTR_PERSISTENT         => true,
+                        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                        PDO::ATTR_EMULATE_PREPARES   => false,
+                    ],
+                );
+
+                return new Connection($pdo, $name);
+            }
+        };
+
+        $manager = new ConnectionManager(
+            defaultName: 'master',
+            configs: ['master' => $config],
+            factory: $factory,
+            replicaSelectors: new ReplicaSelectorRegistry(['random' => $this->selector]),
+            deadCache: $this->deadCache,
+        );
+        $writer  = $this->manager(self::defaultConfig())->connection(writable: true);
+        $this->createReadRouteTable($writer);
+
+        try {
+            $writer->begin();
+            $writer->statement('UPDATE ' . self::READ_ROUTE_TABLE . ' SET label = ? WHERE id = 1', ['uncommitted']);
+
+            $primary = $manager->connection(writable: true);
+            $replica = $manager->connection(writable: false);
+            $select  = 'SELECT label FROM ' . self::READ_ROUTE_TABLE . ' WHERE id = 1';
+            $replica->query('SELECT 1');
+            $this->assertThrows(QueryException::class, static fn () => $primary->begin(IsolationLevel::ReadUncommitted));
+
+            $this->assertNotSame('uncommitted', $replica->query($select)->asArray()[0]['label']);
+        } finally {
+            if ($writer->inTransaction()) {
+                $writer->rollback();
+            }
+
+            $writer->statement('DROP TABLE IF EXISTS ' . self::READ_ROUTE_TABLE);
         }
     }
 }

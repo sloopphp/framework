@@ -113,6 +113,17 @@ final class ConnectionManager
     private array $replicaEndpoints = [];
 
     /**
+     * What the persistent Connections of one server session know in common, keyed by a hash of DSN, username and password.
+     *
+     * PDO hands out one persistent handle per DSN, username and password, so
+     * two Connections built from configs with the same three share a server
+     * session.
+     *
+     * @var array<string, SharedSession>
+     */
+    private array $sharedSessions = [];
+
+    /**
      * Construct a new ConnectionManager.
      *
      * @param string                              $defaultName      Pool name to return from connection()
@@ -373,6 +384,7 @@ final class ConnectionManager
             $pool = $this->resolvePool($name);
 
             $connection = $this->factory->make($pool->primary, $name, $pool->persistent);
+            $this->applySharedSession($connection, $pool->primary, $pool);
             $this->applyLogger($connection, $pool);
             $this->applyBindingRedaction($connection, $pool);
             $this->applyQueryTimeout($connection, $pool);
@@ -476,6 +488,7 @@ final class ConnectionManager
     private function openReplica(ValidatedConfig $replica, string $name, PoolConfig $pool): Connection
     {
         $connection = $this->factory->make($replica, $name, $pool->persistent);
+        $this->applySharedSession($connection, $replica, $pool);
         $this->applyLogger($connection, $pool);
         $this->applyBindingRedaction($connection, $pool);
         $this->applyQueryTimeout($connection, $pool);
@@ -574,6 +587,33 @@ final class ConnectionManager
         }
 
         return $results;
+    }
+
+    /**
+     * Tell a persistent Connection which others run on the same server session.
+     *
+     * The session is told apart the way PDO tells persistent handles apart: by
+     * DSN, username and password, and not by the options or by whether two
+     * hosts are spelled alike. Two spellings of one server are two handles to
+     * PDO and so two here, which can only leave a Connection without the
+     * knowledge it would share, never give it a session it does not run on.
+     * Probe connections built by probeReplicas() are not given one, because
+     * they are not persistent and run no statement of the caller's.
+     *
+     * @param  Connection      $connection Newly built Connection that has not yet run a statement
+     * @param  ValidatedConfig $config     Config the Connection was built from
+     * @param  PoolConfig      $pool       Pool config supplying the persistent flag
+     * @return void
+     */
+    private function applySharedSession(Connection $connection, ValidatedConfig $config, PoolConfig $pool): void
+    {
+        if (!$pool->persistent) {
+            return;
+        }
+
+        $key = hash('sha256', ConnectionConfigResolver::resolveDsn($config) . "\0" . ($config->username ?? '') . "\0" . ($config->password ?? ''));
+
+        $connection->shareSession($this->sharedSessions[$key] ??= new SharedSession());
     }
 
     /**

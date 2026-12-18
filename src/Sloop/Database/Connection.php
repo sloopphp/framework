@@ -126,6 +126,13 @@ final class Connection
     private bool $transactionCloseFailed = false;
 
     /**
+     * What this connection knows in common with the others that run on the same persistent server session.
+     *
+     * @var SharedSession|null
+     */
+    private ?SharedSession $sharedSession = null;
+
+    /**
      * Grammar handed to every query builder this connection starts.
      *
      * Defaults to one without a table prefix; ConnectionManager replaces it
@@ -199,7 +206,9 @@ final class Connection
      * Whether the session has been cleared of a pending level before its next statement.
      *
      * Also true once a connection turns out not to be persistent, which inherits
-     * nothing, unless the flag below says it left a level pending itself.
+     * nothing, unless the flag below says it left a level pending itself. A
+     * level another connection of the session failed to drop is dropped whatever
+     * this says.
      *
      * @var bool
      */
@@ -465,6 +474,19 @@ final class Connection
     public function redactExceptionBindings(): void
     {
         $this->redactsExceptionBindings = true;
+    }
+
+    /**
+     * Say which other connections run on the same persistent server session as this one.
+     *
+     * @internal Called by ConnectionManager when it opens a persistent connection.
+     *
+     * @param  SharedSession $session Object every connection of that session is given
+     * @return void
+     */
+    public function shareSession(SharedSession $session): void
+    {
+        $this->sharedSession = $session;
     }
 
     /**
@@ -1616,16 +1638,22 @@ final class Connection
      * A session in a transaction is left alone: persistent handles are shared,
      * so the transaction may be another Connection's.
      *
+     * When another connection of the same session has failed to drop a level
+     * and none has since, this one drops it too, however often it has
+     * cleared the session before.
+     *
      * @return void
      * @throws DatabaseException When the ROLLBACK fails
      */
     private function clearLeftoverSessionState(): void
     {
-        if ($this->leftoverStateCleared) {
+        $sharedLevelPending = $this->sharedSession?->levelNotDropped === true;
+
+        if ($this->leftoverStateCleared && !$sharedLevelPending) {
             return;
         }
 
-        if (!$this->pendingLevelNotDropped && $this->pdo->getAttribute(PDO::ATTR_PERSISTENT) !== true) {
+        if (!$this->pendingLevelNotDropped && !$sharedLevelPending && $this->pdo->getAttribute(PDO::ATTR_PERSISTENT) !== true) {
             $this->leftoverStateCleared = true;
 
             return;
@@ -1644,6 +1672,10 @@ final class Connection
         }
 
         $this->leftoverStateCleared = true;
+
+        if ($this->sharedSession !== null) {
+            $this->sharedSession->levelNotDropped = false;
+        }
     }
 
     /**
@@ -1651,8 +1683,8 @@ final class Connection
      *
      * A failure here is logged and not thrown, so that the caller gets the
      * BEGIN failure that led to it. This Connection then clears the session
-     * again before its next statement; another Connection that has already cleared
-     * a shared persistent session does not.
+     * again before its next statement, and until one of them has dropped the
+     * level, so does any other Connection given the same SharedSession.
      *
      * @return void
      */
@@ -1664,6 +1696,10 @@ final class Connection
             $this->logSessionFailure('failed to drop the pending isolation level: ', $e);
             $this->leftoverStateCleared   = false;
             $this->pendingLevelNotDropped = true;
+
+            if ($this->sharedSession !== null) {
+                $this->sharedSession->levelNotDropped = true;
+            }
         }
     }
 
