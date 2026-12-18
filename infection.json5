@@ -174,7 +174,7 @@
                 // millisecond. Observing that requires timing the call. Pinned
                 // to the parameter's line because other integer literals in the
                 // same method are killable.
-                "Sloop\\Database\\Connection::transaction::1305",
+                "Sloop\\Database\\Connection::transaction::1325",
                 // Expression::placeholders builds the placeholder list with
                 // `array_fill(0, $count, '?')` and only ever implodes the
                 // result. The start index decides the array keys, which implode
@@ -235,8 +235,8 @@
             // With bcmath loaded the second half is false, so flipping the
             // comparison changes nothing a test can observe.
             "ignore": [
-                "Sloop\\Database\\Connection::setCastMode::556",
-                "Sloop\\Database\\Connection::query::721",
+                "Sloop\\Database\\Connection::setCastMode::576",
+                "Sloop\\Database\\Connection::query::741",
                 "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::692",
                 "Sloop\\Database\\Query\\Select::castMode::920"
             ]
@@ -466,14 +466,14 @@
                 // so only the work differs. Pinned to the line because the
                 // method's other return is killable. Same shape as the two
                 // Str cache hits above.
-                "Sloop\\Database\\ConnectionManager::resolvePool::837",
+                "Sloop\\Database\\ConnectionManager::resolvePool::877",
                 // Connection::castRow returns the row untouched when no column
                 // is converted. Falling through walks the same row and copies
                 // every value across unchanged, because the isset() on an empty
                 // cast map is false for every column, so the array that comes
                 // out is equal to the one that went in. Pinned to the line
                 // because the method's other return is killable.
-                "Sloop\\Database\\Connection::castRow::889",
+                "Sloop\\Database\\Connection::castRow::909",
                 // Connection::castForColumn returns early when the driver
                 // reports no native type for the column. Falling through
                 // compares that missing type against DATE, DATETIME,
@@ -482,7 +482,7 @@
                 // the same answer under every preset.
                 // Pinned to the line because the method's other return is
                 // killable.
-                "Sloop\\Database\\Connection::castForColumn::859",
+                "Sloop\\Database\\Connection::castForColumn::879",
                 // Route::compilePattern returns early for patterns without a
                 // placeholder. Falling through compiles a regex that match()
                 // never consults, because it short-circuits on an empty

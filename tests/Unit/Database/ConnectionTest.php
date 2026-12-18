@@ -26,6 +26,7 @@ use Sloop\Database\Exception\QueryException;
 use Sloop\Database\IsolationLevel;
 use Sloop\Database\LoggingOptions;
 use Sloop\Database\Query\Grammar;
+use Sloop\Database\SharedSession;
 use Sloop\Tests\Support\ThrowsAssertions;
 use UnexpectedValueException;
 
@@ -134,6 +135,66 @@ final class ConnectionTest extends TestCase
         });
 
         return $pdo;
+    }
+
+    /**
+     * @param ArrayObject<int, string>     $calls    Every statement the handle is asked to run
+     * @param ArrayObject<int, \Throwable> $failures Exceptions the next exec() calls throw, one each, after recording the statement
+     */
+    private function persistentPdoRecordingStatements(ArrayObject $calls, bool $inTransaction = false, ?ArrayObject $failures = null): Stub&PDO
+    {
+        $statement = $this->scriptedDmlStatement();
+        $pdo       = $this->createStub(PDO::class);
+        $pdo->method('getAttribute')->willReturn(true);
+        $pdo->method('inTransaction')->willReturn($inTransaction);
+        $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($calls, $failures): int {
+            $calls[] = $sql;
+
+            $pending = $failures?->getArrayCopy() ?? [];
+            $next    = array_shift($pending);
+
+            if ($next !== null) {
+                $failures?->exchangeArray($pending);
+
+                throw $next;
+            }
+
+            return 0;
+        });
+        $pdo->method('prepare')->willReturnCallback(static function (string $sql) use ($calls, $statement): PDOStatement {
+            $calls[] = $sql;
+
+            return $statement;
+        });
+
+        return $pdo;
+    }
+
+    /**
+     * A Connection whose BEGIN fails and whose ROLLBACK after it fails too, so it leaves the isolation level pending.
+     */
+    private function connectionThatFailsToDropItsLevel(): Connection
+    {
+        /** @var ArrayObject<int, string> $calls */
+        $calls              = new ArrayObject();
+        $failure            = new \PDOException('rollback broken');
+        $failure->errorInfo = ['HY000', 9998, 'y'];
+
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('getAttribute')->willReturn(true);
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($calls, $failure): int {
+            $calls[] = $sql;
+
+            if (\array_slice($calls->getArrayCopy(), -2) === ['SET TRANSACTION ISOLATION LEVEL SERIALIZABLE', 'ROLLBACK AND NO CHAIN NO RELEASE']) {
+                throw $failure;
+            }
+
+            return 0;
+        });
+        $pdo->method('beginTransaction')->willThrowException(new \PDOException('begin broken'));
+
+        return new Connection($pdo, 'failing');
     }
 
     // -------------------------------------------------------
@@ -2291,5 +2352,80 @@ final class ConnectionTest extends TestCase
         $connection->statement('UPDATE t SET a = 1');
 
         $this->assertSame($expected, $calls->getArrayCopy());
+    }
+
+    public function testAConnectionThatSharesASessionDropsTheLevelAnotherOneFailedToDrop(): void
+    {
+        $drop    = 'ROLLBACK AND NO CHAIN NO RELEASE';
+        $session = new SharedSession();
+        /** @var ArrayObject<int, string> $calls */
+        $calls = new ArrayObject();
+        $other = new Connection($this->persistentPdoRecordingStatements($calls), 'other');
+        $other->shareSession($session);
+        $other->statement('SELECT 1');
+
+        $failing = $this->connectionThatFailsToDropItsLevel();
+        $failing->shareSession($session);
+        $this->assertThrows(QueryException::class, static fn () => $failing->begin(IsolationLevel::Serializable));
+        $other->statement('SELECT 2');
+        $other->statement('SELECT 3');
+
+        $this->assertSame([$drop, 'SELECT 1', $drop, 'SELECT 2', 'SELECT 3'], $calls->getArrayCopy());
+    }
+
+    public function testAConnectionThatDoesNotShareASessionIsNotToldAboutAnotherOnesFailure(): void
+    {
+        $drop = 'ROLLBACK AND NO CHAIN NO RELEASE';
+        /** @var ArrayObject<int, string> $calls */
+        $calls = new ArrayObject();
+        $other = new Connection($this->persistentPdoRecordingStatements($calls), 'other');
+        $other->shareSession(new SharedSession());
+        $other->statement('SELECT 1');
+
+        $failing = $this->connectionThatFailsToDropItsLevel();
+        $failing->shareSession(new SharedSession());
+        $this->assertThrows(QueryException::class, static fn () => $failing->begin(IsolationLevel::Serializable));
+        $other->statement('SELECT 2');
+
+        $this->assertSame([$drop, 'SELECT 1', 'SELECT 2'], $calls->getArrayCopy());
+    }
+
+    public function testAConnectionThatSharesASessionDropsNothingWhileItIsInATransaction(): void
+    {
+        $session                  = new SharedSession();
+        $session->levelNotDropped = true;
+        /** @var ArrayObject<int, string> $calls */
+        $calls = new ArrayObject();
+        $other = new Connection($this->persistentPdoRecordingStatements($calls, inTransaction: true), 'other');
+        $other->shareSession($session);
+
+        $other->statement('SELECT 1');
+
+        $this->assertSame(['SELECT 1'], $calls->getArrayCopy());
+        $this->assertTrue($session->levelNotDropped);
+    }
+
+    public function testAFailedDropOfASharedLevelIsTriedAgainBeforeTheNextStatement(): void
+    {
+        $drop               = 'ROLLBACK AND NO CHAIN NO RELEASE';
+        $session            = new SharedSession();
+        $failure            = new \PDOException('rollback broken');
+        $failure->errorInfo = ['HY000', 9998, 'y'];
+        /** @var ArrayObject<int, string> $calls */
+        $calls = new ArrayObject();
+        /** @var ArrayObject<int, \Throwable> $failures */
+        $failures = new ArrayObject();
+        $other    = new Connection($this->persistentPdoRecordingStatements($calls, failures: $failures), 'other');
+        $other->shareSession($session);
+        $other->statement('SELECT 1');
+
+        $session->levelNotDropped = true;
+        $failures->append($failure);
+        $this->assertThrows(QueryException::class, static fn () => $other->statement('SELECT 2'));
+        $this->assertTrue($session->levelNotDropped);
+        $other->statement('SELECT 3');
+
+        $this->assertSame([$drop, 'SELECT 1', $drop, $drop, 'SELECT 3'], $calls->getArrayCopy());
+        $this->assertFalse($session->levelNotDropped);
     }
 }
