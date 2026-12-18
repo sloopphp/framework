@@ -570,7 +570,7 @@ final class Validator
             if (!$rule->canHold($value)) {
                 throw new InvalidArgumentException(
                     'Field "' . $field . '" compares "' . $other . '" with a ' . get_debug_type($value) . ' in ' . $method
-                    . '(), which that field never holds. Compare a string, int, float or bool field with a value of its type, or an enum field with its case.',
+                    . '(), which that field never holds. Compare a string, int, float or bool field with a value of its type (valid UTF-8, a finite number), or an enum field with its case.',
                 );
             }
         }

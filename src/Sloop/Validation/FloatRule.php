@@ -22,14 +22,15 @@ final class FloatRule extends FieldRule
      *
      * The default is returned as is; the declared rules are not applied to it.
      *
-     * @param  float           $value Value to use for an empty field
+     * @param  float                    $value Value to use for an empty field
      * @return self
-     * @throws \LogicException When the field is required or a default has already been declared
+     * @throws InvalidArgumentException When the value is one no input can give the field
+     * @throws \LogicException          When the field is required or a default has already been declared
      */
     #[\NoDiscard('FloatRule::default() returns a new rule. The original is not modified.')]
     public function default(float $value): self
     {
-        return $this->withDefault($value);
+        return $this->withDefault(self::checkedDefault($value));
     }
 
     /**
@@ -46,7 +47,23 @@ final class FloatRule extends FieldRule
             throw self::refusedDefault('a float or an int', $value);
         }
 
-        return (float) $value;
+        return self::checkedDefault((float) $value);
+    }
+
+    /**
+     * Refuse a default that is not finite, which no input can give the field.
+     *
+     * @param  float                    $value Default as declared
+     * @return float
+     * @throws InvalidArgumentException When the default is NAN, INF or -INF
+     */
+    private static function checkedDefault(float $value): float
+    {
+        if (!is_finite($value)) {
+            throw new InvalidArgumentException('The default of float() must be a finite number, got ' . var_export($value, true) . '.');
+        }
+
+        return $value;
     }
 
     /**
@@ -210,7 +227,7 @@ final class FloatRule extends FieldRule
      */
     public function canHold(mixed $value): bool
     {
-        return \is_float($value);
+        return \is_float($value) && is_finite($value);
     }
 
     /**

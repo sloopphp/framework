@@ -21,7 +21,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Validation\\StringRule::clusters::742": {
+        "Sloop\\Validation\\StringRule::clusters::759": {
             "line": "if (!\\is_string($cluster) || $cluster === '' || !\\is_int($next)) {",
             "nth": 0,
             "count": 1
@@ -56,7 +56,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Validation\\StringRule::email::464": {
+        "Sloop\\Validation\\StringRule::email::481": {
             "line": "return $at !== false && checkdnsrr(substr($value, $at + 1), 'MX');",
             "nth": 0,
             "count": 1
@@ -141,7 +141,7 @@
             "nth": 0,
             "count": 2
         },
-        "Sloop\\Validation\\StringRule::countListedKinds::692": {
+        "Sloop\\Validation\\StringRule::countListedKinds::709": {
             "line": "return 0;",
             "nth": 0,
             "count": 1

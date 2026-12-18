@@ -43,14 +43,15 @@ final class StringRule extends FieldRule
      *
      * The default is returned as is; the declared rules are not applied to it.
      *
-     * @param  string          $value Value to use for an empty field
+     * @param  string                   $value Value to use for an empty field
      * @return self
-     * @throws \LogicException When the field is required or a default has already been declared
+     * @throws InvalidArgumentException When the value is one no input can give the field
+     * @throws \LogicException          When the field is required or a default has already been declared
      */
     #[\NoDiscard('StringRule::default() returns a new rule. The original is not modified.')]
     public function default(string $value): self
     {
-        return $this->withDefault($value);
+        return $this->withDefault(self::checkedDefault($value));
     }
 
     /**
@@ -64,6 +65,22 @@ final class StringRule extends FieldRule
     {
         if (!\is_string($value)) {
             throw self::refusedDefault('a string', $value);
+        }
+
+        return self::checkedDefault($value);
+    }
+
+    /**
+     * Refuse a default that is not valid UTF-8, which no input can give the field.
+     *
+     * @param  string                   $value Default as declared
+     * @return string
+     * @throws InvalidArgumentException When the default is not valid UTF-8
+     */
+    private static function checkedDefault(string $value): string
+    {
+        if (!mb_check_encoding($value, 'UTF-8')) {
+            throw new InvalidArgumentException('The default of string() must be valid UTF-8.');
         }
 
         return $value;
@@ -1010,7 +1027,7 @@ final class StringRule extends FieldRule
      */
     public function canHold(mixed $value): bool
     {
-        return \is_string($value);
+        return \is_string($value) && mb_check_encoding($value, 'UTF-8');
     }
 
     /**
