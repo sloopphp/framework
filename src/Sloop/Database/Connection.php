@@ -206,7 +206,9 @@ final class Connection
      * Whether the session has been cleared of a pending level before its next statement.
      *
      * Also true once a connection turns out not to be persistent, which inherits
-     * nothing, unless the flag below says it left a level pending itself.
+     * nothing, unless the flag below says it left a level pending itself. A
+     * level another connection of the session failed to drop is dropped whatever
+     * this says.
      *
      * @var bool
      */
@@ -1681,8 +1683,8 @@ final class Connection
      *
      * A failure here is logged and not thrown, so that the caller gets the
      * BEGIN failure that led to it. This Connection then clears the session
-     * again before its next statement, and so does every other Connection of the
-     * same persistent session.
+     * again before its next statement, and until one of them has dropped the
+     * level, so does any other Connection given the same SharedSession.
      *
      * @return void
      */
