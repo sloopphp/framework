@@ -54,9 +54,6 @@ final class ConnectionManagerSharedSessionTest extends TestCase
         return $pdo;
     }
 
-    /**
-     * A handle whose BEGIN fails and whose ROLLBACK right after it fails too.
-     */
     private function failingPdo(): Stub&PDO
     {
         /** @var ArrayObject<int, string> $calls */
