@@ -82,8 +82,6 @@ final class ConnectionManagerSharedSessionTest extends TestCase
     }
 
     /**
-     * A manager over a pool whose primary and replica Connections are handed out in the order they are asked for.
-     *
      * @param array<string, mixed> $replica  Settings of the replica entry, over what it inherits from the primary
      * @param list<Connection>     $handouts
      */

@@ -19,6 +19,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Sloop\Database\Connection;
 use Sloop\Database\Dialect;
+use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\DatabaseException;
 use Sloop\Database\Exception\DeadlockException;
 use Sloop\Database\Exception\LockWaitTimeoutException;
@@ -170,9 +171,6 @@ final class ConnectionTest extends TestCase
         return $pdo;
     }
 
-    /**
-     * A Connection whose BEGIN fails and whose ROLLBACK after it fails too, so it leaves the isolation level pending.
-     */
     private function connectionThatFailsToDropItsLevel(): Connection
     {
         /** @var ArrayObject<int, string> $calls */
@@ -2427,5 +2425,26 @@ final class ConnectionTest extends TestCase
 
         $this->assertSame([$drop, 'SELECT 1', $drop, $drop, 'SELECT 3'], $calls->getArrayCopy());
         $this->assertFalse($session->levelNotDropped);
+    }
+
+    public function testALostConnectionMetWhileDroppingASharedLevelMarksTheConnectionLost(): void
+    {
+        $session            = new SharedSession();
+        $failure            = new \PDOException('server has gone away');
+        $failure->errorInfo = ['HY000', 2006, 'server has gone away'];
+        /** @var ArrayObject<int, string> $calls */
+        $calls = new ArrayObject();
+        /** @var ArrayObject<int, \Throwable> $failures */
+        $failures = new ArrayObject();
+        $other    = new Connection($this->persistentPdoRecordingStatements($calls, failures: $failures), 'other');
+        $other->shareSession($session);
+        $other->statement('SELECT 1');
+        $session->levelNotDropped = true;
+        $failures->append($failure);
+
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $other->query('SELECT 2'));
+
+        $this->assertTrue($other->isLostAndFinished());
+        $this->assertSame(['ROLLBACK AND NO CHAIN NO RELEASE', 'SELECT 1', 'ROLLBACK AND NO CHAIN NO RELEASE'], $calls->getArrayCopy());
     }
 }
