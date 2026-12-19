@@ -131,35 +131,35 @@ final class FloatRule extends FieldRule
     /**
      * Fail unless the value is one of the given numbers.
      *
-     * @param  list<int|float>          $values  Accepted values; ints are compared as floats
-     * @param  string|null              $message Message for this rule only
-     * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
+     * @param  array<array-key, int|float> $values  Accepted values; ints are compared as floats
+     * @param  string|null                 $message Message for this rule only
+     * @param  string|null                 $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $values is empty, contains a non-finite number, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
+     * @throws InvalidArgumentException    When $values is empty, contains a non-finite number, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FloatRule::in() returns a new rule. The original is not modified.')]
     public function in(array $values, ?string $message = null, ?string $flag = null): self
     {
         $candidates = self::candidates($values, 'in');
 
-        return $this->withCheck('in', ['values' => $values], static fn (float $value): bool => \in_array($value, $candidates, true), $message, flag: $flag);
+        return $this->withCheck('in', ['values' => self::asList($values)], static fn (float $value): bool => \in_array($value, $candidates, true), $message, flag: $flag);
     }
 
     /**
      * Fail when the value is one of the given numbers.
      *
-     * @param  list<int|float>          $values  Rejected values; ints are compared as floats
-     * @param  string|null              $message Message for this rule only
-     * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
+     * @param  array<array-key, int|float> $values  Rejected values; ints are compared as floats
+     * @param  string|null                 $message Message for this rule only
+     * @param  string|null                 $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
-     * @throws InvalidArgumentException When $values is empty, contains a non-finite number, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
+     * @throws InvalidArgumentException    When $values is empty, contains a non-finite number, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      */
     #[\NoDiscard('FloatRule::notIn() returns a new rule. The original is not modified.')]
     public function notIn(array $values, ?string $message = null, ?string $flag = null): self
     {
         $candidates = self::candidates($values, 'notIn');
 
-        return $this->withCheck('notIn', ['values' => $values], static fn (float $value): bool => !\in_array($value, $candidates, true), $message, flag: $flag);
+        return $this->withCheck('notIn', ['values' => self::asList($values)], static fn (float $value): bool => !\in_array($value, $candidates, true), $message, flag: $flag);
     }
 
     /**
@@ -201,12 +201,28 @@ final class FloatRule extends FieldRule
     }
 
     /**
+     * The candidates as declared, without their keys, for the error parameters.
+     *
+     * @param  array<array-key, int|float> $values Candidates
+     * @return list<int|float>
+     */
+    private static function asList(array $values): array
+    {
+        $list = [];
+        foreach ($values as $value) {
+            $list[] = $value;
+        }
+
+        return $list;
+    }
+
+    /**
      * Convert a candidate list to floats.
      *
-     * @param  list<int|float>          $values Candidates as declared
-     * @param  string                   $rule   Rule name for the message
+     * @param  array<array-key, int|float> $values Candidates as declared
+     * @param  string                      $rule   Rule name for the message
      * @return list<float>
-     * @throws InvalidArgumentException When the list is empty or contains a non-finite number
+     * @throws InvalidArgumentException    When the list is empty or contains a non-finite number
      */
     private static function candidates(array $values, string $rule): array
     {
@@ -214,7 +230,7 @@ final class FloatRule extends FieldRule
             throw new InvalidArgumentException($rule . '() needs at least one value.');
         }
 
-        return array_map(self::bound(...), $values);
+        return array_map(self::bound(...), self::asList($values));
     }
 
     /**
