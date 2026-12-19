@@ -2469,9 +2469,9 @@ final class ConnectionTest extends TestCase
     public static function serverVersionsMeetingError4031(): array
     {
         return [
-            'MySQL'                    => ['8.0.46', DatabaseConnectionException::class],
-            'MariaDB'                  => ['10.11.18-MariaDB-ubu2204', QueryException::class],
-            'version cannot be read'   => [false, QueryException::class],
+            'MySQL'                  => ['8.0.46', DatabaseConnectionException::class],
+            'MariaDB'                => ['10.11.18-MariaDB-ubu2204', QueryException::class],
+            'version cannot be read' => [false, QueryException::class],
         ];
     }
 

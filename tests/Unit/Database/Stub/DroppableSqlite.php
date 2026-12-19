@@ -36,6 +36,11 @@ final class DroppableSqlite extends Sqlite
     public ?int $failNextWith = null;
 
     /**
+     * Server version the handle reports, standing in for the one a MySQL or MariaDB server sends when it connects.
+     */
+    public string $serverVersion = '8.0.46';
+
+    /**
      * Open an in-memory database with exceptions on and rows as associative arrays.
      */
     public static function open(): self
@@ -82,6 +87,15 @@ final class DroppableSqlite extends Sqlite
         $this->failWhenGone();
 
         return parent::commit();
+    }
+
+    public function getAttribute(int $attribute): mixed
+    {
+        if ($attribute === PDO::ATTR_SERVER_VERSION) {
+            return $this->serverVersion;
+        }
+
+        return parent::getAttribute($attribute);
     }
 
     public function rollBack(): bool
