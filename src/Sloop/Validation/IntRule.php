@@ -108,7 +108,7 @@ final class IntRule extends FieldRule
     /**
      * Fail unless the value is one of the given ints.
      *
-     * @param  list<int>                $values  Accepted values
+     * @param  array<array-key, int>    $values  Accepted values
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
@@ -118,7 +118,7 @@ final class IntRule extends FieldRule
     #[\NoDiscard('IntRule::in() returns a new rule. The original is not modified.')]
     public function in(array $values, ?string $message = null, ?string $flag = null): self
     {
-        self::assertCandidates($values, 'in');
+        $values = self::assertCandidates($values, 'in');
 
         return $this->withCheck('in', ['values' => $values], static fn (int $value): bool => \in_array($value, $values, true), $message, flag: $flag);
     }
@@ -126,7 +126,7 @@ final class IntRule extends FieldRule
     /**
      * Fail when the value is one of the given ints.
      *
-     * @param  list<int>                $values  Rejected values
+     * @param  array<array-key, int>    $values  Rejected values
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
@@ -136,7 +136,7 @@ final class IntRule extends FieldRule
     #[\NoDiscard('IntRule::notIn() returns a new rule. The original is not modified.')]
     public function notIn(array $values, ?string $message = null, ?string $flag = null): self
     {
-        self::assertCandidates($values, 'notIn');
+        $values = self::assertCandidates($values, 'notIn');
 
         return $this->withCheck('notIn', ['values' => $values], static fn (int $value): bool => !\in_array($value, $values, true), $message, flag: $flag);
     }
@@ -147,24 +147,30 @@ final class IntRule extends FieldRule
      * A candidate of another type is named by its position, not by its key,
      * so nothing from the array itself reaches the message.
      *
+     * Returns the candidates without their keys.
+     *
      * @param  array<array-key, mixed>  $values Candidates as declared
      * @param  string                   $rule   Rule name for the message
-     * @return void
+     * @return list<int>
      * @throws InvalidArgumentException When $values is empty
      * @throws TypeError                When a candidate is not an int
      */
-    private static function assertCandidates(array $values, string $rule): void
+    private static function assertCandidates(array $values, string $rule): array
     {
         if ($values === []) {
             throw new InvalidArgumentException($rule . '() needs at least one value.');
         }
         $position = 0;
+        $list     = [];
         foreach ($values as $value) {
             if (!\is_int($value)) {
                 throw new TypeError($rule . '() needs ints, got ' . get_debug_type($value) . ' at position ' . $position . '.');
             }
+            $list[] = $value;
             ++$position;
         }
+
+        return $list;
     }
 
     /**

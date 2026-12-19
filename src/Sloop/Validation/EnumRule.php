@@ -81,7 +81,7 @@ final class EnumRule extends FieldRule
     /**
      * Fail unless the value is one of the given cases.
      *
-     * @param  list<E>                  $cases   Accepted cases
+     * @param  array<array-key, E>      $cases   Accepted cases
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self<E>
@@ -98,7 +98,7 @@ final class EnumRule extends FieldRule
     /**
      * Fail when the value is one of the given cases.
      *
-     * @param  list<E>                  $cases   Rejected cases
+     * @param  array<array-key, E>      $cases   Rejected cases
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self<E>
@@ -158,10 +158,10 @@ final class EnumRule extends FieldRule
     /**
      * Reject an empty list or a case of another enum.
      *
-     * @param  list<BackedEnum>         $cases Cases as declared
-     * @param  string                   $rule  Rule name for the message
+     * @param  array<array-key, BackedEnum> $cases Cases as declared
+     * @param  string                       $rule  Rule name for the message
      * @return void
-     * @throws InvalidArgumentException When the list is empty or holds a case of another enum
+     * @throws InvalidArgumentException     When the list is empty or holds a case of another enum
      */
     private function assertCases(array $cases, string $rule): void
     {
@@ -178,12 +178,12 @@ final class EnumRule extends FieldRule
     /**
      * Backing values of the cases, for the error parameters.
      *
-     * @param  list<BackedEnum> $cases Cases
+     * @param  array<array-key, BackedEnum> $cases Cases
      * @return list<int|string>
      */
     private static function backingValues(array $cases): array
     {
-        return array_map(static fn (BackedEnum $case): int|string => $case->value, $cases);
+        return array_values(array_map(static fn (BackedEnum $case): int|string => $case->value, $cases));
     }
 
     /**
