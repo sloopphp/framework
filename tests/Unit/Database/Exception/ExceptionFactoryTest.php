@@ -7,6 +7,7 @@ namespace Sloop\Tests\Unit\Database\Exception;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Sloop\Database\Dialect;
 use Sloop\Database\Exception\ConstraintViolationException;
 use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\DatabaseException;
@@ -83,6 +84,31 @@ final class ExceptionFactoryTest extends TestCase
         $result = ExceptionFactory::fromPDOException($exception);
 
         $this->assertInstanceOf(DatabaseConnectionException::class, $result);
+    }
+
+    /**
+     * @return array<string, array{Dialect|null, class-string<DatabaseException>}>
+     */
+    public static function idleDisconnectProvider(): array
+    {
+        return [
+            'MySQL'          => [Dialect::MySQL, DatabaseConnectionException::class],
+            'MariaDB'        => [Dialect::MariaDB, QueryException::class],
+            'server unknown' => [null, QueryException::class],
+        ];
+    }
+
+    /**
+     * @param class-string<DatabaseException> $expected
+     */
+    #[DataProvider('idleDisconnectProvider')]
+    public function testClassifiesError4031AsAConnectionFailureOnlyOnMySql(?Dialect $dialect, string $expected): void
+    {
+        $exception = $this->makePDOException('disconnected', 'HY000', 4031);
+
+        $result = ExceptionFactory::fromPDOException($exception, 'test', 'SELECT 1', [], $dialect);
+
+        $this->assertSame($expected, $result::class);
     }
 
     public function testFallsBackToConstraintViolationForSqlState23(): void

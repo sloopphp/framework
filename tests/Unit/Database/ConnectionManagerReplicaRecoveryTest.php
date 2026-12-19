@@ -166,6 +166,16 @@ final class ConnectionManagerReplicaRecoveryTest extends TestCase
         $this->assertSame([['id' => 2]], $manager->select('id')->from('t')->get());
     }
 
+    public function testASelectThatMeetsAnIdleDisconnectRunsOnceMoreOnAnotherReplica(): void
+    {
+        $manager = $this->managerOver();
+        $this->assertSame(1, $this->idOfHeldReplica($manager));
+
+        $this->first->failNextWith = 4031;
+
+        $this->assertSame([['id' => 2]], $manager->select('id')->from('t')->get());
+    }
+
     public function testASelectIsNotRunAgainWhenTheOtherReplicaFailsToo(): void
     {
         $manager = $this->managerOver();

@@ -7,7 +7,9 @@ namespace Sloop\Tests\Integration\Database;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Sloop\Database\Connection;
 use Sloop\Database\Dialect;
+use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\ForeignKeyViolationException;
+use Sloop\Database\Exception\QueryException;
 use Sloop\Database\Exception\SyntaxErrorException;
 use Sloop\Database\Exception\UniqueConstraintViolationException;
 use Sloop\Database\IsolationLevel;
@@ -221,6 +223,37 @@ final class ConnectionTest extends IntegrationTestCase
     {
         $this->expectException(SyntaxErrorException::class);
         $this->connection->statement('NOT VALID SQL');
+    }
+
+    public function testTheFirstStatementOnAConnectionMySqlClosedForIdlingIsAConnectionFailure(): void
+    {
+        if ($this->connection->dialect() !== Dialect::MySQL) {
+            $this->markTestSkipped('Only MySQL answers an idle connection with 4031.');
+        }
+
+        $idle = self::openConnection();
+        $idle->statement('SET SESSION wait_timeout = 1');
+        sleep(3);
+
+        $thrown = $this->assertThrows(DatabaseConnectionException::class, static fn () => $idle->statement('SELECT 1'));
+
+        $this->assertSame(DatabaseConnectionException::class, $thrown::class);
+        $this->assertSame(4031, $thrown->driverCode);
+    }
+
+    public function testMariaDbError4031ForAMissingTriggerIsNotAConnectionFailure(): void
+    {
+        if ($this->connection->dialect() !== Dialect::MariaDB) {
+            $this->markTestSkipped('Only MariaDB uses 4031 for a trigger that does not exist.');
+        }
+
+        $thrown = $this->assertThrows(QueryException::class, fn () => $this->connection->statement(
+            'CREATE TRIGGER sloop_connection_test_ai BEFORE INSERT ON sloop_connection_test '
+                . 'FOR EACH ROW FOLLOWS sloop_no_such_trigger SET NEW.balance = NEW.balance',
+        ));
+
+        $this->assertSame(QueryException::class, $thrown::class);
+        $this->assertSame(4031, $thrown->driverCode);
     }
 
     public function testDialectMatchesServerVersion(): void

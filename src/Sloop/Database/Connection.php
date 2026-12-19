@@ -1245,7 +1245,7 @@ final class Connection
                 $this->discardPendingLevel();
             }
 
-            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'BEGIN'));
+            throw $this->noteFailure($this->classifyFailure($e, 'BEGIN'));
         }
     }
 
@@ -1265,7 +1265,7 @@ final class Connection
         try {
             $this->pdo->commit();
         } catch (PDOException $e) {
-            throw $this->noteCloseFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'COMMIT'));
+            throw $this->noteCloseFailure($this->classifyFailure($e, 'COMMIT'));
         }
     }
 
@@ -1285,7 +1285,7 @@ final class Connection
         try {
             $this->pdo->rollBack();
         } catch (PDOException $e) {
-            throw $this->noteCloseFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'ROLLBACK'));
+            throw $this->noteCloseFailure($this->classifyFailure($e, 'ROLLBACK'));
         }
     }
 
@@ -1361,6 +1361,30 @@ final class Connection
                 throw $thrown;
             }
         }
+    }
+
+    /**
+     * Wrap a failure of a statement on this connection in the sloop exception for it.
+     *
+     * The server is read from what the handle learnt when it connected, so
+     * nothing is sent to a connection that may already be gone. A handle that
+     * does not report a version leaves the server unknown.
+     *
+     * @param  PDOException             $e        Failure the driver raised
+     * @param  string                   $sql      Statement that failed
+     * @param  array<int|string, mixed> $bindings Values bound to the statement
+     * @return DatabaseException        Exception that describes the failure
+     */
+    private function classifyFailure(
+        PDOException $e,
+        string $sql = '',
+        #[SensitiveParameter]
+        array $bindings = [],
+    ): DatabaseException {
+        $version = $this->pdo->getAttribute(PDO::ATTR_SERVER_VERSION);
+        $dialect = \is_string($version) ? Dialect::detect($version) : null;
+
+        return ExceptionFactory::fromPDOException($e, $this->connectionName, $sql, $bindings, $dialect);
     }
 
     /**
@@ -1542,14 +1566,14 @@ final class Connection
     private function rollbackAndNormalize(Throwable $e): Throwable
     {
         $normalized = $e instanceof PDOException
-            ? $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName))
+            ? $this->noteFailure($this->classifyFailure($e))
             : $e;
 
         if ($this->pdo->inTransaction()) {
             try {
                 $this->pdo->rollBack();
             } catch (PDOException $rollbackError) {
-                $this->noteCloseFailure(ExceptionFactory::fromPDOException($rollbackError, $this->connectionName, 'ROLLBACK'));
+                $this->noteCloseFailure($this->classifyFailure($rollbackError, 'ROLLBACK'));
                 $this->logger?->warning(
                     'rollback failed during exception unwind',
                     [
@@ -1606,7 +1630,7 @@ final class Connection
         try {
             $statement = $this->pdo->query('SELECT VERSION()');
         } catch (PDOException $e) {
-            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, 'SELECT VERSION()'));
+            throw $this->noteFailure($this->classifyFailure($e, 'SELECT VERSION()'));
         }
 
         // Defensive: unreachable under ERRMODE_EXCEPTION (contractual for open()),
@@ -1626,7 +1650,7 @@ final class Connection
         try {
             $this->pdo->exec($sql);
         } catch (PDOException $e) {
-            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, $sql));
+            throw $this->noteFailure($this->classifyFailure($e, $sql));
         }
     }
 
@@ -1851,7 +1875,7 @@ final class Connection
                 ? array_map(static fn (): string => '[redacted]', $bindings)
                 : $bindings;
 
-            throw $this->noteFailure(ExceptionFactory::fromPDOException($e, $this->connectionName, $sql, $carried));
+            throw $this->noteFailure($this->classifyFailure($e, $sql, $carried));
         }
     }
 
