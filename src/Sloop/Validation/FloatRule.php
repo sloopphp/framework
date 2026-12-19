@@ -142,7 +142,7 @@ final class FloatRule extends FieldRule
     {
         $candidates = self::candidates($values, 'in');
 
-        return $this->withCheck('in', ['values' => self::asList($values)], static fn (float $value): bool => \in_array($value, $candidates, true), $message, flag: $flag);
+        return $this->withCheck('in', ['values' => array_values($values)], static fn (float $value): bool => \in_array($value, $candidates, true), $message, flag: $flag);
     }
 
     /**
@@ -159,7 +159,7 @@ final class FloatRule extends FieldRule
     {
         $candidates = self::candidates($values, 'notIn');
 
-        return $this->withCheck('notIn', ['values' => self::asList($values)], static fn (float $value): bool => !\in_array($value, $candidates, true), $message, flag: $flag);
+        return $this->withCheck('notIn', ['values' => array_values($values)], static fn (float $value): bool => !\in_array($value, $candidates, true), $message, flag: $flag);
     }
 
     /**
@@ -201,27 +201,11 @@ final class FloatRule extends FieldRule
     }
 
     /**
-     * The candidates as declared, without their keys, for the error parameters.
-     *
-     * @param  array<array-key, int|float> $values Candidates
-     * @return list<int|float>
-     */
-    private static function asList(array $values): array
-    {
-        $list = [];
-        foreach ($values as $value) {
-            $list[] = $value;
-        }
-
-        return $list;
-    }
-
-    /**
      * Convert a candidate list to floats.
      *
      * @param  array<array-key, int|float> $values Candidates as declared
      * @param  string                      $rule   Rule name for the message
-     * @return list<float>
+     * @return array<array-key, float>
      * @throws InvalidArgumentException    When the list is empty or contains a non-finite number
      */
     private static function candidates(array $values, string $rule): array
@@ -230,7 +214,7 @@ final class FloatRule extends FieldRule
             throw new InvalidArgumentException($rule . '() needs at least one value.');
         }
 
-        return array_map(self::bound(...), self::asList($values));
+        return array_map(self::bound(...), $values);
     }
 
     /**

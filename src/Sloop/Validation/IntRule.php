@@ -147,6 +147,8 @@ final class IntRule extends FieldRule
      * A candidate of another type is named by its position, not by its key,
      * so nothing from the array itself reaches the message.
      *
+     * Returns the candidates without their keys.
+     *
      * @param  array<array-key, mixed>  $values Candidates as declared
      * @param  string                   $rule   Rule name for the message
      * @return list<int>

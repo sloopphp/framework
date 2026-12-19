@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sloop\Tests\Support\ThrowsAssertions;
+use Sloop\Tests\Unit\Validation\Stub\Payment;
 use Sloop\Validation\FieldRule;
 use Sloop\Validation\Rule;
 use Sloop\Validation\Validator;
@@ -41,34 +42,34 @@ final class CandidateListTest extends TestCase
     }
 
     /**
-     * @return array<string, array{FieldRule<covariant mixed>, mixed, list<int|float|string>}>
+     * @return array<string, array{Closure(): FieldRule<covariant mixed>, mixed, list<int|float|string>}>
      */
     public static function keyedCandidates(): array
     {
         $strings = ['x' => 'a', 'y' => 'b'];
         $numbers = [3 => 1, 7 => 2];
-        $cases   = ['x' => CandidateColor::Red];
+        $cases   = ['x' => Payment::Cash];
 
         return [
-            'string in'    => [Rule::string()->in($strings), 'z', ['a', 'b']],
-            'string notIn' => [Rule::string()->notIn($strings), 'a', ['a', 'b']],
-            'int in'       => [Rule::int()->in($numbers), 9, [1, 2]],
-            'int notIn'    => [Rule::int()->notIn($numbers), 1, [1, 2]],
-            'float in'     => [Rule::float()->in($numbers), 9.5, [1, 2]],
-            'float notIn'  => [Rule::float()->notIn($numbers), 1.0, [1, 2]],
-            'enum in'      => [Rule::enum(CandidateColor::class)->in($cases), 'blue', ['red']],
-            'enum notIn'   => [Rule::enum(CandidateColor::class)->notIn($cases), 'red', ['red']],
+            'string in'    => [static fn () => Rule::string()->in($strings), 'z', ['a', 'b']],
+            'string notIn' => [static fn () => Rule::string()->notIn($strings), 'a', ['a', 'b']],
+            'int in'       => [static fn () => Rule::int()->in($numbers), 9, [1, 2]],
+            'int notIn'    => [static fn () => Rule::int()->notIn($numbers), 1, [1, 2]],
+            'float in'     => [static fn () => Rule::float()->in($numbers), 9.5, [1, 2]],
+            'float notIn'  => [static fn () => Rule::float()->notIn($numbers), 1.0, [1, 2]],
+            'enum in'      => [static fn () => Rule::enum(Payment::class)->in($cases), 'card', ['cash']],
+            'enum notIn'   => [static fn () => Rule::enum(Payment::class)->notIn($cases), 'cash', ['cash']],
         ];
     }
 
     /**
-     * @param FieldRule<covariant mixed> $rule
-     * @param list<int|float|string>     $values
+     * @param Closure(): FieldRule<covariant mixed> $declare
+     * @param list<int|float|string>                $values
      */
     #[DataProvider('keyedCandidates')]
-    public function testKeyedCandidatesAreReportedAsAList(FieldRule $rule, mixed $input, array $values): void
+    public function testKeyedCandidatesAreReportedAsAList(Closure $declare, mixed $input, array $values): void
     {
-        $result = new Validator(['a' => $rule])->validate(['a' => $input]);
+        $result = new Validator(['a' => $declare()])->validate(['a' => $input]);
 
         $this->assertSame($values, $result->errors()['a'][0]->params['values']);
     }

@@ -183,12 +183,7 @@ final class EnumRule extends FieldRule
      */
     private static function backingValues(array $cases): array
     {
-        $values = [];
-        foreach ($cases as $case) {
-            $values[] = $case->value;
-        }
-
-        return $values;
+        return array_values(array_map(static fn (BackedEnum $case): int|string => $case->value, $cases));
     }
 
     /**
