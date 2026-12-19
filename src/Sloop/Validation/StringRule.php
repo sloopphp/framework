@@ -45,7 +45,7 @@ final class StringRule extends FieldRule
      *
      * @param  string                   $value Value to use for an empty field
      * @return self
-     * @throws InvalidArgumentException When the value is one no input can give the field
+     * @throws InvalidArgumentException When the value is not valid UTF-8
      * @throws \LogicException          When the field is required or a default has already been declared
      */
     #[\NoDiscard('StringRule::default() returns a new rule. The original is not modified.')]
@@ -59,7 +59,7 @@ final class StringRule extends FieldRule
      *
      * @param  mixed                    $value Value the container's default holds for this field, not empty
      * @return mixed
-     * @throws InvalidArgumentException When the value is not a string
+     * @throws InvalidArgumentException When the value is not a string, or not valid UTF-8
      */
     protected function prepareDefault(mixed $value): mixed
     {
@@ -1018,7 +1018,7 @@ final class StringRule extends FieldRule
     }
 
     /**
-     * Whether a validated value of this field can be the given value: any string.
+     * Whether a validated value of this field can be the given value: any string of valid UTF-8.
      *
      * @internal Read by Validator to check the values of requiredIf() / when().
      *

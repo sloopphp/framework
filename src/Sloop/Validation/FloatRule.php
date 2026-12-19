@@ -24,7 +24,7 @@ final class FloatRule extends FieldRule
      *
      * @param  float                    $value Value to use for an empty field
      * @return self
-     * @throws InvalidArgumentException When the value is one no input can give the field
+     * @throws InvalidArgumentException When the value is NAN, INF or -INF
      * @throws \LogicException          When the field is required or a default has already been declared
      */
     #[\NoDiscard('FloatRule::default() returns a new rule. The original is not modified.')]
@@ -38,7 +38,7 @@ final class FloatRule extends FieldRule
      *
      * @param  mixed                    $value Value the container's default holds for this field, not empty
      * @return mixed
-     * @throws InvalidArgumentException When the value is not a float or an int
+     * @throws InvalidArgumentException When the value is not a float or an int, or is NAN, INF or -INF
      */
     protected function prepareDefault(mixed $value): mixed
     {
@@ -218,7 +218,7 @@ final class FloatRule extends FieldRule
     }
 
     /**
-     * Whether a validated value of this field can be the given value: any float.
+     * Whether a validated value of this field can be the given value: any finite float.
      *
      * @internal Read by Validator to check the values of requiredIf() / when().
      *
