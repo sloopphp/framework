@@ -142,11 +142,11 @@ final class ConnectionTest extends TestCase
      * @param ArrayObject<int, string>     $calls    Every statement the handle is asked to run
      * @param ArrayObject<int, \Throwable> $failures Exceptions the next exec() calls throw, one each, after recording the statement
      */
-    private function persistentPdoRecordingStatements(ArrayObject $calls, bool $inTransaction = false, ?ArrayObject $failures = null): Stub&PDO
+    private function pdoRecordingStatements(ArrayObject $calls, bool $inTransaction = false, ?ArrayObject $failures = null, bool $persistent = true): Stub&PDO
     {
         $statement = $this->scriptedDmlStatement();
         $pdo       = $this->createStub(PDO::class);
-        $pdo->method('getAttribute')->willReturn(true);
+        $pdo->method('getAttribute')->willReturn($persistent);
         $pdo->method('inTransaction')->willReturn($inTransaction);
         $pdo->method('exec')->willReturnCallback(static function (string $sql) use ($calls, $failures): int {
             $calls[] = $sql;
@@ -2358,7 +2358,7 @@ final class ConnectionTest extends TestCase
         $session = new SharedSession();
         /** @var ArrayObject<int, string> $calls */
         $calls = new ArrayObject();
-        $other = new Connection($this->persistentPdoRecordingStatements($calls), 'other');
+        $other = new Connection($this->pdoRecordingStatements($calls), 'other');
         $other->shareSession($session);
         $other->statement('SELECT 1');
 
@@ -2376,7 +2376,7 @@ final class ConnectionTest extends TestCase
         $drop = 'ROLLBACK AND NO CHAIN NO RELEASE';
         /** @var ArrayObject<int, string> $calls */
         $calls = new ArrayObject();
-        $other = new Connection($this->persistentPdoRecordingStatements($calls), 'other');
+        $other = new Connection($this->pdoRecordingStatements($calls), 'other');
         $other->shareSession(new SharedSession());
         $other->statement('SELECT 1');
 
@@ -2388,13 +2388,28 @@ final class ConnectionTest extends TestCase
         $this->assertSame([$drop, 'SELECT 1', 'SELECT 2'], $calls->getArrayCopy());
     }
 
+    public function testANonPersistentConnectionThatSharesASessionDropsTheLevelAnotherOneFailedToDrop(): void
+    {
+        $session                  = new SharedSession();
+        $session->levelNotDropped = true;
+        /** @var ArrayObject<int, string> $calls */
+        $calls = new ArrayObject();
+        $other = new Connection($this->pdoRecordingStatements($calls, persistent: false), 'other');
+        $other->shareSession($session);
+
+        $other->statement('SELECT 1');
+
+        $this->assertSame(['ROLLBACK AND NO CHAIN NO RELEASE', 'SELECT 1'], $calls->getArrayCopy());
+        $this->assertFalse($session->levelNotDropped);
+    }
+
     public function testAConnectionThatSharesASessionDropsNothingWhileItIsInATransaction(): void
     {
         $session                  = new SharedSession();
         $session->levelNotDropped = true;
         /** @var ArrayObject<int, string> $calls */
         $calls = new ArrayObject();
-        $other = new Connection($this->persistentPdoRecordingStatements($calls, inTransaction: true), 'other');
+        $other = new Connection($this->pdoRecordingStatements($calls, inTransaction: true), 'other');
         $other->shareSession($session);
 
         $other->statement('SELECT 1');
@@ -2413,7 +2428,7 @@ final class ConnectionTest extends TestCase
         $calls = new ArrayObject();
         /** @var ArrayObject<int, \Throwable> $failures */
         $failures = new ArrayObject();
-        $other    = new Connection($this->persistentPdoRecordingStatements($calls, failures: $failures), 'other');
+        $other    = new Connection($this->pdoRecordingStatements($calls, failures: $failures), 'other');
         $other->shareSession($session);
         $other->statement('SELECT 1');
 
@@ -2436,7 +2451,7 @@ final class ConnectionTest extends TestCase
         $calls = new ArrayObject();
         /** @var ArrayObject<int, \Throwable> $failures */
         $failures = new ArrayObject();
-        $other    = new Connection($this->persistentPdoRecordingStatements($calls, failures: $failures), 'other');
+        $other    = new Connection($this->pdoRecordingStatements($calls, failures: $failures), 'other');
         $other->shareSession($session);
         $other->statement('SELECT 1');
         $session->levelNotDropped = true;
