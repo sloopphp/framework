@@ -552,7 +552,7 @@ final class ConditionalRuleTest extends TestCase
 
         $this->assertSame(
             'Field "note" compares "count" with a string in requiredIf(), which that field never holds. '
-            . 'Compare a string, int, float or bool field with a value of its type, or an enum field with its case.',
+            . 'Compare a string, int, float or bool field with a value of its type (valid UTF-8, a finite number), or an enum field with its case.',
             $thrown->getMessage(),
         );
     }
