@@ -8,6 +8,7 @@ use finfo;
 use InvalidArgumentException;
 use LogicException;
 use Psr\Http\Message\UploadedFileInterface;
+use TypeError;
 
 /**
  * Rules for a field whose validated value is an uploaded file.
@@ -89,11 +90,12 @@ final class FileRule extends FieldRule
      * Passing this does not make the file safe to store under the name the
      * client sent or to serve back.
      *
-     * @param  list<string>             $types   Accepted media types, such as `image/png`
+     * @param  array<array-key, string> $types   Accepted media types, such as `image/png`; the keys are not used
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
      * @throws InvalidArgumentException When $types is empty, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
+     * @throws TypeError                When a media type is not a string
      */
     #[\NoDiscard('FileRule::mimeTypes() returns a new rule. The original is not modified.')]
     public function mimeTypes(array $types, ?string $message = null, ?string $flag = null): self
@@ -101,6 +103,7 @@ final class FileRule extends FieldRule
         if ($types === []) {
             throw new InvalidArgumentException('mimeTypes() needs at least one media type.');
         }
+        $types = self::mediaTypes($types);
 
         return $this->withCheck(
             'mimeTypes',
@@ -193,6 +196,31 @@ final class FileRule extends FieldRule
     protected function typeRule(): string
     {
         return 'file';
+    }
+
+    /**
+     * Reject a media type that is not a string, and return the types without their keys.
+     *
+     * A type of another kind is named by its position, not by its key, so
+     * nothing from the array itself reaches the message.
+     *
+     * @param  array<array-key, mixed> $types Media types as declared
+     * @return list<string>
+     * @throws TypeError               When a type is not a string
+     */
+    private static function mediaTypes(array $types): array
+    {
+        $position = 0;
+        $list     = [];
+        foreach ($types as $type) {
+            if (!\is_string($type)) {
+                throw new TypeError('mimeTypes() needs strings, got ' . get_debug_type($type) . ' at position ' . $position . '.');
+            }
+            $list[] = $type;
+            ++$position;
+        }
+
+        return $list;
     }
 
     /**

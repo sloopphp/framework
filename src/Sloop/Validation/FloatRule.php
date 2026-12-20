@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sloop\Validation;
 
 use InvalidArgumentException;
+use TypeError;
 
 /**
  * Rules for a field whose validated value is a float.
@@ -136,6 +137,7 @@ final class FloatRule extends FieldRule
      * @param  string|null                 $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
      * @throws InvalidArgumentException    When $values is empty, contains a non-finite number, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
+     * @throws TypeError                   When a value in the list is not an int or a float
      */
     #[\NoDiscard('FloatRule::in() returns a new rule. The original is not modified.')]
     public function in(array $values, ?string $message = null, ?string $flag = null): self
@@ -153,6 +155,7 @@ final class FloatRule extends FieldRule
      * @param  string|null                 $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
      * @throws InvalidArgumentException    When $values is empty, contains a non-finite number, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
+     * @throws TypeError                   When a value in the list is not an int or a float
      */
     #[\NoDiscard('FloatRule::notIn() returns a new rule. The original is not modified.')]
     public function notIn(array $values, ?string $message = null, ?string $flag = null): self
@@ -203,15 +206,23 @@ final class FloatRule extends FieldRule
     /**
      * Convert a candidate list to floats.
      *
-     * @param  array<array-key, int|float> $values Candidates as declared
-     * @param  string                      $rule   Rule name for the message
+     * @param  array<array-key, mixed>  $values Candidates as declared
+     * @param  string                   $rule   Rule name for the message
      * @return array<array-key, float>
-     * @throws InvalidArgumentException    When the list is empty or contains a non-finite number
+     * @throws InvalidArgumentException When the list is empty or contains a non-finite number
+     * @throws TypeError                When a value is not an int or a float
      */
     private static function candidates(array $values, string $rule): array
     {
         if ($values === []) {
             throw new InvalidArgumentException($rule . '() needs at least one value.');
+        }
+        $position = 0;
+        foreach ($values as $value) {
+            if (!\is_int($value) && !\is_float($value)) {
+                throw new TypeError($rule . '() needs ints or floats, got ' . get_debug_type($value) . ' at position ' . $position . '.');
+            }
+            ++$position;
         }
 
         return array_map(self::bound(...), $values);
