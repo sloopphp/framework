@@ -2462,4 +2462,38 @@ final class ConnectionTest extends TestCase
         $this->assertTrue($other->isLostAndFinished());
         $this->assertSame(['ROLLBACK AND NO CHAIN NO RELEASE', 'SELECT 1', 'ROLLBACK AND NO CHAIN NO RELEASE'], $calls->getArrayCopy());
     }
+
+    /**
+     * @return array<string, array{mixed, class-string<DatabaseException>}>
+     */
+    public static function serverVersionsMeetingError4031(): array
+    {
+        return [
+            'MySQL'                  => ['8.0.46', DatabaseConnectionException::class],
+            'MariaDB'                => ['10.11.18-MariaDB-ubu2204', QueryException::class],
+            'version cannot be read' => [false, QueryException::class],
+        ];
+    }
+
+    /**
+     * @param class-string<DatabaseException> $expected
+     */
+    #[DataProvider('serverVersionsMeetingError4031')]
+    public function testError4031IsAConnectionFailureOnlyWhenTheHandleReportsMySql(mixed $version, string $expected): void
+    {
+        $failure            = new \PDOException('disconnected');
+        $failure->errorInfo = ['HY000', 4031, 'disconnected'];
+
+        $pdo = $this->createStub(PDO::class);
+        $pdo->method('getAttribute')->willReturnCallback(
+            static fn (int $attribute): mixed => $attribute === PDO::ATTR_SERVER_VERSION ? $version : false,
+        );
+        $pdo->method('inTransaction')->willReturn(false);
+        $pdo->method('prepare')->willThrowException($failure);
+        $connection = new Connection($pdo, 'test');
+
+        $thrown = $this->assertThrows(DatabaseException::class, static fn () => $connection->statement('UPDATE t SET a = 1'));
+
+        $this->assertSame($expected, $thrown::class);
+    }
 }

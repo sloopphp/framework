@@ -6,6 +6,7 @@ namespace Sloop\Database\Exception;
 
 use PDOException;
 use SensitiveParameter;
+use Sloop\Database\Dialect;
 
 /**
  * Map PDOException instances to sloop-specific database exception classes.
@@ -36,6 +37,16 @@ final class ExceptionFactory
     ];
 
     /**
+     * Driver error code MySQL sends when it closed a connection left idle past wait_timeout.
+     *
+     * MariaDB uses the same code, with the same SQLSTATE, for a trigger that
+     * does not exist, so it counts as a connection failure only on MySQL.
+     *
+     * @var int
+     */
+    private const int MYSQL_IDLE_DISCONNECT = 4031;
+
+    /**
      * Driver error code to QueryException subclass mapping.
      *
      * @var array<int, class-string<QueryException>>
@@ -57,6 +68,7 @@ final class ExceptionFactory
      * @param  string                   $connectionName Originating connection name (optional)
      * @param  string                   $sql            SQL statement that failed (empty for connect-time failures)
      * @param  array<int|string, mixed> $bindings       Parameter bindings for the failed statement
+     * @param  Dialect|null             $dialect        Server the statement ran on, or null when it is not known
      * @return DatabaseException        Most specific DatabaseException subclass for the situation
      */
     public static function fromPDOException(
@@ -65,6 +77,7 @@ final class ExceptionFactory
         string $sql = '',
         #[SensitiveParameter]
         array $bindings = [],
+        ?Dialect $dialect = null,
     ): DatabaseException {
         $errorInfo  = $e->errorInfo ?? null;
         $sqlState   = isset($errorInfo[0]) && \is_string($errorInfo[0]) ? $errorInfo[0] : null;
@@ -72,6 +85,10 @@ final class ExceptionFactory
         $message    = $e->getMessage();
 
         if ($driverCode !== null && \in_array($driverCode, self::CONNECTION_ERROR_CODES, true)) {
+            return new DatabaseConnectionException($message, $connectionName, $sqlState, $driverCode, $e);
+        }
+
+        if ($driverCode === self::MYSQL_IDLE_DISCONNECT && $dialect === Dialect::MySQL) {
             return new DatabaseConnectionException($message, $connectionName, $sqlState, $driverCode, $e);
         }
 

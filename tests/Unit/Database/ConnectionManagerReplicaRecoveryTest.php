@@ -166,6 +166,29 @@ final class ConnectionManagerReplicaRecoveryTest extends TestCase
         $this->assertSame([['id' => 2]], $manager->select('id')->from('t')->get());
     }
 
+    public function testASelectThatMeetsAnIdleDisconnectRunsOnceMoreOnAnotherReplica(): void
+    {
+        $manager = $this->managerOver();
+        $this->assertSame(1, $this->idOfHeldReplica($manager));
+
+        $this->first->serverVersion = '8.0.46';
+        $this->first->failNextWith  = 4031;
+
+        $this->assertSame([['id' => 2]], $manager->select('id')->from('t')->get());
+    }
+
+    public function testASelectThatMeetsError4031OnMariaDbIsNotRunAgain(): void
+    {
+        $manager = $this->managerOver();
+        $this->assertSame(1, $this->idOfHeldReplica($manager));
+
+        $this->first->serverVersion = '10.11.18-MariaDB';
+        $this->first->failNextWith  = 4031;
+
+        $this->assertThrows(QueryException::class, static fn () => $manager->select('id')->from('t')->get());
+        $this->assertSame(1, $this->first->turnedAway);
+    }
+
     public function testASelectIsNotRunAgainWhenTheOtherReplicaFailsToo(): void
     {
         $manager = $this->managerOver();
