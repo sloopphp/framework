@@ -108,6 +108,27 @@ final class SelectSortedByAliasTest extends TransactionalIntegrationTestCase
         $this->assertFalse($select->exists());
     }
 
+    public function testCountReadsItsOwnTallyWhenACallerColumnTakesItsName(): void
+    {
+        $select = $this->connection
+            ->select(['score', 'sloop_count'], [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('users')
+            ->orderBy('k');
+
+        $this->assertSame(3, $select->count());
+    }
+
+    public function testCountAgreesWithGetWhenSortedByACallerColumnNamedLikeTheTally(): void
+    {
+        $select = $this->connection
+            ->select('id', [Expression::rowNumber()->over()->orderBy('score'), 'sloop_count'])
+            ->from('users')
+            ->orderBy('sloop_count');
+
+        $this->assertCount(3, $select->get());
+        $this->assertSame(3, $select->count());
+    }
+
     public function testCountAndExistsRefuseAnAliasOverlappingEveryColumnAsGetDoes(): void
     {
         // `name` is both the alias and a column `*` brings, so the server

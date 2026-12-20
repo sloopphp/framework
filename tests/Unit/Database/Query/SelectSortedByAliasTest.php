@@ -114,6 +114,24 @@ final class SelectSortedByAliasTest extends TestCase
         $this->assertSame('SELECT COUNT(*) FROM `users` ORDER BY `score` ASC', $this->loggedSql());
     }
 
+    public function testCountLooksPastAWindowCallSelectedWithoutANameForARepeatedAlias(): void
+    {
+        $select = $this->connection
+            ->select(Expression::rowNumber()->over()->orderBy('score'), ['score', 'k'], ['name', 'k'])
+            ->from('users')
+            ->orderBy('k');
+
+        $this->assertStringContainsString('COUNT(*) OVER () AS `sloop_count`', $this->compiledCount($select));
+    }
+
+    public function testCountMatchesAnAliasOutsideAsciiWhateverTheCase(): void
+    {
+        $select = $this->connection->select('id', ['score', 'Ä'])->from('users')->orderBy('ä');
+
+        $this->assertSame(3, $select->count());
+        $this->assertSame('SELECT COUNT(*) FROM `users` ORDER BY `score` ASC', $this->loggedSql());
+    }
+
     public function testCountDropsTheRowWindowWhenItSortsByTheColumn(): void
     {
         $select = $this->connection->select('id', ['score', 'k'])->from('users')->orderBy('k')->limit(1)->offset(1);

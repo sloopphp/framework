@@ -1826,7 +1826,7 @@ final class Select extends BuilderWhere
         }
 
         $tally = new SelectedColumn(Expression::count()->over(), self::COUNT_ALIAS);
-        $row   = $this->runReading([...array_values($this->columns), $tally], 1, null)->first();
+        $row   = $this->runReading([...$this->columns, $tally], 1, null)->first();
 
         return $row === null ? 0 : self::requireCount($row[self::COUNT_ALIAS] ?? null);
     }
@@ -2701,7 +2701,7 @@ final class Select extends BuilderWhere
                 return false;
             }
 
-            $names[self::nameKey($name)] = true;
+            $names[self::nameKey($name)] = $name;
         }
 
         return true;
@@ -2710,7 +2710,7 @@ final class Select extends BuilderWhere
     /**
      * Collect the names the select list gives, each with what it renames.
      *
-     * Of a name given twice the first is kept; a statement giving one twice is
+     * Of a name given twice the last is kept; a statement giving one twice is
      * never rewritten, so which one stands does not reach the SQL.
      *
      * @return array<string, string|Expression|SubQuery|WindowExpression|FunctionCall> What each name renames, keyed by the name as nameKey() reads it
@@ -2721,7 +2721,7 @@ final class Select extends BuilderWhere
 
         foreach ($this->columns as $column) {
             if ($column instanceof SelectedColumn) {
-                $aliases[self::nameKey($column->alias)] ??= $column->source;
+                $aliases[self::nameKey($column->alias)] = $column->source;
             }
         }
 
