@@ -59,6 +59,8 @@ final class CandidateListTest extends TestCase
             // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
             'enum notIn, int'           => [static fn () => Rule::enum(Payment::class)->notIn([Payment::Cash, 1]), 'notIn() needs cases of ' . Payment::class . ', got int at position 1.'],
             // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
+            'enum in, object'           => [static fn () => Rule::enum(Payment::class)->in([new \stdClass()]), 'in() needs cases of ' . Payment::class . ', got stdClass at position 0.'],
+            // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
             'url, int'                  => [static fn () => Rule::string()->url(['https', 1]), 'url() needs strings, got int at position 1.'],
             // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
             'chars, int'                => [static fn () => Rule::string()->chars([1]), 'chars() needs CharSet instances or strings, got int at position 0.'],
