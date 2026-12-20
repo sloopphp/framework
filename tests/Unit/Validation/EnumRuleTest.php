@@ -118,6 +118,11 @@ final class EnumRuleTest extends TestCase
             static fn () => Rule::enum(Payment::class)->notIn([Priority::Low]),
             'notIn() needs cases of ' . Payment::class . ', got ' . Priority::class . '.',
         ];
+        yield 'in with a case of an enum that is not backed' => [
+            // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
+            static fn () => Rule::enum(Payment::class)->in([Suit::Hearts]),
+            'in() needs cases of ' . Payment::class . ', got ' . Suit::class . '.',
+        ];
         yield 'default of another enum' => [
             // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
             static fn () => Rule::enum(Payment::class)->default(Priority::Low),
