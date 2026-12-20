@@ -33,7 +33,8 @@ use Sloop\Database\Replica\ReplicaSelectorRegistry;
  * (primary + optional replica list + pool-level behavior keys) via
  * ConnectionConfigResolver::validatePool(). Connections are built through
  * the injected ConnectionFactory the first time they are requested and
- * cached so that a pool's primary and replica connections are each held until they are lost.
+ * cached so that a pool's primary and replica connections are each held until a connection
+ * error leaves them lost with no transaction still in use.
  *
  * connection() routing:
  * - $writable === true  → primary
@@ -389,8 +390,8 @@ final class ConnectionManager
     /**
      * Return the cached primary Connection or build it on first access.
      *
-     * A cached connection that a connection error has left lost is let go
-     * once no transaction is open on it, and a new one is built in its place.
+     * A cached connection is let go once a connection error has left it lost
+     * and its transaction is over, and a new one is built in its place.
      * The statement that met the error is not run again.
      *
      * @param  string                      $name Pool name
