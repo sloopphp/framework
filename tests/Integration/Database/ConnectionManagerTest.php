@@ -628,6 +628,7 @@ final class ConnectionManagerTest extends IntegrationTestCase
         $manager->connection(true)->statement('CREATE TABLE ' . self::READ_ROUTE_TABLE . ' (id INT NOT NULL)');
 
         try {
+            $manager->connection(true)->statement('SET @sloop_session_mark = 1');
             $manager->connection(true)->statement('SET SESSION wait_timeout = 1');
             sleep(3);
 
@@ -636,6 +637,7 @@ final class ConnectionManagerTest extends IntegrationTestCase
             $manager->connection(true)->statement('INSERT INTO ' . self::READ_ROUTE_TABLE . ' (id) VALUES (2)');
 
             $this->assertSame([['id' => 2]], $manager->connection(true)->query('SELECT id FROM ' . self::READ_ROUTE_TABLE)->asArray());
+            $this->assertSame([['mark' => null]], $manager->connection(true)->query('SELECT @sloop_session_mark AS mark')->asArray());
         } finally {
             $manager->connection(true)->statement('DROP TABLE IF EXISTS ' . self::READ_ROUTE_TABLE);
         }
