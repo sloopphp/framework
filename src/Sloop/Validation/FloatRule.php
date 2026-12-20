@@ -210,6 +210,7 @@ final class FloatRule extends FieldRule
      * @param  string                   $rule   Rule name for the message
      * @return array<array-key, float>
      * @throws InvalidArgumentException When the list is empty or contains a non-finite number
+     * @throws TypeError                When a value is not an int or a float
      */
     private static function candidates(array $values, string $rule): array
     {

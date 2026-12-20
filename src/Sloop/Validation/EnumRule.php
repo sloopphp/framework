@@ -87,7 +87,7 @@ final class EnumRule extends FieldRule
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self<E>
      * @throws InvalidArgumentException When $cases is empty, holds a case of another enum, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
-     * @throws TypeError                When an entry of the list is not an enum case
+     * @throws TypeError                When an entry of the list is not a backed enum case
      */
     #[\NoDiscard('EnumRule::in() returns a new rule. The original is not modified.')]
     public function in(array $cases, ?string $message = null, ?string $flag = null): self
@@ -105,7 +105,7 @@ final class EnumRule extends FieldRule
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self<E>
      * @throws InvalidArgumentException When $cases is empty, holds a case of another enum, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
-     * @throws TypeError                When an entry of the list is not an enum case
+     * @throws TypeError                When an entry of the list is not a backed enum case
      */
     #[\NoDiscard('EnumRule::notIn() returns a new rule. The original is not modified.')]
     public function notIn(array $cases, ?string $message = null, ?string $flag = null): self
@@ -164,7 +164,8 @@ final class EnumRule extends FieldRule
      * @param  array<array-key, mixed>  $cases Cases as declared
      * @param  string                   $rule  Rule name for the message
      * @return void
-     * @throws InvalidArgumentException When the list is empty or holds a case of another enum
+     * @throws InvalidArgumentException When the list is empty or holds a case of another backed enum
+     * @throws TypeError                When an entry is not a backed enum case
      */
     private function assertCases(array $cases, string $rule): void
     {

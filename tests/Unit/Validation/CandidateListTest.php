@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sloop\Tests\Support\ThrowsAssertions;
 use Sloop\Tests\Unit\Validation\Stub\Payment;
+use Sloop\Tests\Unit\Validation\Stub\Suit;
 use Sloop\Validation\FieldRule;
 use Sloop\Validation\Rule;
 use Sloop\Validation\Validator;
@@ -58,6 +59,8 @@ final class CandidateListTest extends TestCase
             'enum in, backing value'    => [static fn () => Rule::enum(Payment::class)->in(['cash']), 'in() needs cases of ' . Payment::class . ', got string at position 0.'],
             // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
             'enum notIn, int'           => [static fn () => Rule::enum(Payment::class)->notIn([Payment::Cash, 1]), 'notIn() needs cases of ' . Payment::class . ', got int at position 1.'],
+            // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
+            'enum in, pure enum case'   => [static fn () => Rule::enum(Payment::class)->in([Suit::Hearts]), 'in() needs cases of ' . Payment::class . ', got ' . Suit::class . ' at position 0.'],
             // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
             'url, int'                  => [static fn () => Rule::string()->url(['https', 1]), 'url() needs strings, got int at position 1.'],
             // @phpstan-ignore argument.type (the point of the test is that the type refuses it)
