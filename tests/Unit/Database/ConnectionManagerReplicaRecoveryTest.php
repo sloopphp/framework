@@ -11,6 +11,7 @@ use Sloop\Database\Connection;
 use Sloop\Database\ConnectionManager;
 use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\DatabaseException;
+use Sloop\Database\Exception\DeadlockException;
 use Sloop\Database\Exception\QueryException;
 use Sloop\Database\Replica\InMemoryDeadReplicaCache;
 use Sloop\Database\Replica\ReplicaSelectorRegistry;
@@ -414,6 +415,64 @@ final class ConnectionManagerReplicaRecoveryTest extends TestCase
         $this->assertThrows(DatabaseConnectionException::class, static fn () => $manager->select('id')->from('t')->get());
 
         $this->assertSame(1, $this->factory->attempts('replica-b.internal', 0));
+    }
+
+    public function testAPrimaryWhoseSessionWasCutIsLetGoAndOpenedAgain(): void
+    {
+        $manager = $this->managerOver();
+        $manager->connection(writable: true)->statement('INSERT INTO t (id) VALUES (9)');
+
+        $this->primary->cut = true;
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $manager->connection(writable: true)->statement('INSERT INTO t (id) VALUES (10)'));
+
+        $manager->connection(writable: true)->statement('INSERT INTO t (id) VALUES (11)');
+
+        $this->assertSame(2, $this->factory->attempts('primary.internal', 0));
+        $this->assertSame([['id' => 3], ['id' => 9], ['id' => 11]], $manager->connection(writable: true)->query('SELECT id FROM t ORDER BY id')->asArray());
+    }
+
+    public function testAPrimaryThatMeetsAStatementErrorIsKept(): void
+    {
+        $manager = $this->managerOver();
+        $manager->connection(writable: true)->statement('INSERT INTO t (id) VALUES (9)');
+
+        $this->primary->failNextWith = 1213;
+        $this->assertThrows(DeadlockException::class, static fn () => $manager->connection(writable: true)->statement('INSERT INTO t (id) VALUES (10)'));
+        $manager->connection(writable: true)->statement('INSERT INTO t (id) VALUES (11)');
+
+        $this->assertSame(1, $this->factory->attempts('primary.internal', 0));
+    }
+
+    public function testAPrimaryCutInsideATransactionIsKeptUntilTheTransactionEnds(): void
+    {
+        $manager = $this->managerOver();
+        $primary = $manager->connection(writable: true);
+        $primary->begin();
+
+        $this->primary->cut = true;
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $primary->statement('INSERT INTO t (id) VALUES (10)'));
+
+        $this->assertSame($primary, $manager->connection(writable: true));
+        $this->assertSame(1, $this->factory->attempts('primary.internal', 0));
+
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $primary->rollback());
+
+        $this->assertNotSame($primary, $manager->connection(writable: true));
+        $this->assertSame(2, $this->factory->attempts('primary.internal', 0));
+    }
+
+    public function testASelectIsRunOnceMoreOnAnotherReplicaAfterThePrimaryTransactionWasLost(): void
+    {
+        $manager = $this->managerOver();
+        $this->assertSame(1, $this->idOfHeldReplica($manager));
+        $primary = $manager->connection(writable: true);
+        $primary->begin();
+        $this->primary->cut = true;
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $primary->rollback());
+
+        $this->first->gone = true;
+
+        $this->assertSame([['id' => 2]], $manager->select('id')->from('t')->get());
     }
 
     public function testASelectOnThePrimaryInATransactionIsNotMovedToAReplica(): void

@@ -33,7 +33,8 @@ use Sloop\Database\Replica\ReplicaSelectorRegistry;
  * (primary + optional replica list + pool-level behavior keys) via
  * ConnectionConfigResolver::validatePool(). Connections are built through
  * the injected ConnectionFactory the first time they are requested and
- * cached so a pool's primary is built once and a replica connection is held until it is lost.
+ * cached so that a pool's primary and replica connections are each held until a connection
+ * error leaves them lost with no transaction still in use.
  *
  * connection() routing:
  * - $writable === true  → primary
@@ -150,7 +151,8 @@ final class ConnectionManager
      * call (regardless of $writable) returns that primary so that reads inside
      * a write transaction stay consistent with the in-flight changes. Routing
      * resumes the normal $writable rules after commit() / rollback() leaves
-     * inTransaction() == false.
+     * inTransaction() == false, or once a connection error has left the
+     * primary lost and its transaction over.
      *
      * @param  bool|null                   $writable true → primary; false → replica with primary fallback;
      *                                               null → primary (the manager does not read the statement, so a
@@ -162,8 +164,7 @@ final class ConnectionManager
      */
     public function connection(?bool $writable = null): Connection
     {
-        if (isset($this->primaryConnections[$this->defaultName])
-            && $this->primaryConnections[$this->defaultName]->inTransaction()) {
+        if ($this->primaryInTransaction($this->defaultName)) {
             return $this->primaryConnections[$this->defaultName];
         }
 
@@ -193,7 +194,7 @@ final class ConnectionManager
     {
         $name = $this->defaultName;
 
-        if (isset($this->primaryConnections[$name]) && $this->primaryConnections[$name]->inTransaction()) {
+        if ($this->primaryInTransaction($name)) {
             return null;
         }
 
@@ -370,7 +371,28 @@ final class ConnectionManager
     }
 
     /**
+     * Whether the cached primary connection of a pool has a transaction open that is still in use.
+     *
+     * A connection a connection error has left lost, whose transaction is
+     * over, does not count: inTransaction() keeps answering true on it, also
+     * after a rollback that failed.
+     *
+     * @param  string $name Pool name
+     * @return bool
+     */
+    private function primaryInTransaction(string $name): bool
+    {
+        $primary = $this->primaryConnections[$name] ?? null;
+
+        return $primary !== null && $primary->inTransaction() && !$primary->isLostAndFinished();
+    }
+
+    /**
      * Return the cached primary Connection or build it on first access.
+     *
+     * A cached connection is let go once a connection error has left it lost
+     * and its transaction is over, and a new one is built in its place.
+     * The statement that met the error is not run again.
      *
      * @param  string                      $name Pool name
      * @return Connection
@@ -380,6 +402,10 @@ final class ConnectionManager
      */
     private function getPrimaryConnection(string $name): Connection
     {
+        if (isset($this->primaryConnections[$name]) && $this->primaryConnections[$name]->isLostAndFinished()) {
+            unset($this->primaryConnections[$name]);
+        }
+
         if (!isset($this->primaryConnections[$name])) {
             $pool = $this->resolvePool($name);
 
@@ -834,7 +860,9 @@ final class ConnectionManager
      *
      * A transaction on an already-built Connection means the caller has one in
      * flight, so recovery stands down. On the first acquisition of a request
-     * nothing is in flight, which is where a genuine leftover surfaces.
+     * nothing is in flight, which is where a genuine leftover surfaces. A
+     * Connection that a connection error has left lost, with its transaction
+     * over, does not count: inTransaction() keeps answering true on it.
      *
      * The scan does not ask whether the two Connections reach the same session,
      * so it stands down on a pool whose replica is a separate server as well: a
@@ -849,7 +877,7 @@ final class ConnectionManager
     {
         foreach ([$this->primaryConnections, $this->replicaConnections] as $connections) {
             foreach ($connections as $existing) {
-                if ($existing->inTransaction()) {
+                if ($existing->inTransaction() && !$existing->isLostAndFinished()) {
                     return true;
                 }
             }

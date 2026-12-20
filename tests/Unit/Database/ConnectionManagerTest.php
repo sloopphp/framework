@@ -2965,6 +2965,44 @@ final class ConnectionManagerTest extends TestCase
         );
     }
 
+    public function testAResidualTransactionOnThePrimaryIsRolledBackWhileALostReplicaIsStillHeld(): void
+    {
+        /** @var ArrayObject<string, bool> $state */
+        $state           = new ArrayObject(['inTransaction' => false]);
+        $gone            = new \PDOException('server has gone away');
+        $gone->errorInfo = ['HY000', 2006, 'server has gone away'];
+        $replicaPdo      = $this->createStub(PDO::class);
+        $replicaPdo->method('inTransaction')->willReturnCallback(static fn (): bool => $state['inTransaction'] === true);
+        $replicaPdo->method('beginTransaction')->willReturnCallback(static function () use ($state): bool {
+            $state['inTransaction'] = true;
+
+            return true;
+        });
+        $replicaPdo->method('rollBack')->willThrowException($gone);
+
+        $factory = new ScriptedConnectionFactory();
+        $factory->expectSuccess('replica.internal', 0, new Connection($replicaPdo, 'test'));
+        $factory->expectSuccess('primary.internal', 0, $this->connectionInTransaction());
+
+        $manager = $this->manager('master', [
+            'master' => [
+                'driver'       => 'mysql',
+                'host'         => 'primary.internal',
+                'database'     => 'app',
+                'persistent'   => true,
+                'health_check' => false,
+                'read'         => [['host' => 'replica.internal']],
+            ],
+        ], $factory);
+
+        $replica = $manager->connection(writable: false);
+        $replica->begin();
+        $this->assertThrows(DatabaseConnectionException::class, static fn () => $replica->rollback());
+        $this->assertTrue($replica->isLostAndFinished());
+
+        $this->assertFalse($manager->connection(writable: true)->inTransaction());
+    }
+
     public function testPersistentReplicaConnectionRollsBackResidualTransaction(): void
     {
         // The read path opens its own handles from the same persistent pool,
