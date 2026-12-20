@@ -335,6 +335,7 @@ final class StringRule extends FieldRule
      * @return self
      * @throws InvalidArgumentException When $sets is empty, a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, a CharSet pattern is unsafe to join (see CharSet), or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws RuntimeException         When ICU cannot split a listed string into grapheme clusters
+     * @throws TypeError                When an entry is neither a CharSet nor a string
      */
     #[\NoDiscard('StringRule::chars() returns a new rule. The original is not modified.')]
     public function chars(array $sets, ?string $message = null, ?string $flag = null): self
@@ -378,6 +379,7 @@ final class StringRule extends FieldRule
      * @return self
      * @throws InvalidArgumentException When $sets is empty, a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, a CharSet pattern is unsafe to join (see CharSet), or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws RuntimeException         When ICU cannot split a listed string into grapheme clusters
+     * @throws TypeError                When an entry is neither a CharSet nor a string
      */
     #[\NoDiscard('StringRule::notChars() returns a new rule. The original is not modified.')]
     public function notChars(array $sets, ?string $message = null, ?string $flag = null): self
@@ -425,6 +427,7 @@ final class StringRule extends FieldRule
      * @return self
      * @throws InvalidArgumentException When $sets is empty or names a set twice, $min is below 1 or above the number of sets, a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, a CharSet pattern is unsafe to join (see CharSet), or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
      * @throws RuntimeException         When ICU cannot split a listed string into grapheme clusters
+     * @throws TypeError                When an entry is neither a CharSet nor a string
      */
     #[\NoDiscard('StringRule::minCharClasses() returns a new rule. The original is not modified.')]
     public function minCharClasses(int $min, array $sets, ?string $message = null, ?string $flag = null): self
@@ -485,16 +488,17 @@ final class StringRule extends FieldRule
     /**
      * Fail unless the value is a URL whose scheme is one of the given schemes.
      *
-     * @param  list<string>             $schemes Accepted schemes, compared case-insensitively
+     * @param  array<array-key, string> $schemes Accepted schemes, compared case-insensitively; the keys are not used
      * @param  string|null              $message Message for this rule only
      * @param  string|null              $flag    Flag the result raises when this rule fails (see ValidationResult::hasFlag())
      * @return self
      * @throws InvalidArgumentException When $schemes is empty, or the message template is malformed or has a placeholder the rule does not fill in, or the flag name is malformed
+     * @throws TypeError                When a scheme is not a string
      */
     #[\NoDiscard('StringRule::url() returns a new rule. The original is not modified.')]
     public function url(array $schemes = ['http', 'https'], ?string $message = null, ?string $flag = null): self
     {
-        self::assertNotEmpty($schemes, 'url');
+        $schemes  = self::assertStrings($schemes, 'url');
         $accepted = array_map(strtolower(...), $schemes);
 
         return $this->withCheck('url', ['schemes' => $schemes], static function (string $value) use ($accepted): bool {
@@ -582,10 +586,11 @@ final class StringRule extends FieldRule
     /**
      * Split character sets into a character class and the listed characters.
      *
-     * @param  list<CharSet|string>                                    $sets Character sets and listed characters
+     * @param  array<array-key, mixed>                                 $sets Character sets and listed characters
      * @param  string                                                  $rule Rule name for the message
      * @return array{string, list<string>, list<string>, list<string>} Joined class, set names, listed strings, and each set's pattern
      * @throws InvalidArgumentException                                When a listed string is empty, not valid UTF-8 or has more than 30 combining characters in a row, or a CharSet pattern is unsafe to join (see CharSet)
+     * @throws TypeError                                               When an entry is neither a CharSet nor a string
      */
     private static function readSets(array $sets, string $rule): array
     {
@@ -593,7 +598,12 @@ final class StringRule extends FieldRule
         $names    = [];
         $listed   = [];
         $patterns = [];
+        $position = 0;
         foreach ($sets as $set) {
+            if (!$set instanceof CharSet && !\is_string($set)) {
+                throw new TypeError($rule . '() needs CharSet instances or strings, got ' . get_debug_type($set) . ' at position ' . $position . '.');
+            }
+            ++$position;
             if ($set instanceof CharSet) {
                 // Read each method once: an application set is code the rule
                 // does not control, and what was checked must be what is used.
@@ -965,6 +975,34 @@ final class StringRule extends FieldRule
         if ($values === []) {
             throw new InvalidArgumentException($rule . '() needs at least one value.');
         }
+    }
+
+    /**
+     * Reject an empty list, or an entry that is not a string, and return the entries without their keys.
+     *
+     * An entry of another type is named by its position, not by its key, so
+     * nothing from the array itself reaches the message.
+     *
+     * @param  array<array-key, mixed>  $values Entries as declared
+     * @param  string                   $rule   Rule name for the message
+     * @return list<string>
+     * @throws InvalidArgumentException When $values is empty
+     * @throws TypeError                When an entry is not a string
+     */
+    private static function assertStrings(array $values, string $rule): array
+    {
+        self::assertNotEmpty($values, $rule);
+        $position = 0;
+        $list     = [];
+        foreach ($values as $value) {
+            if (!\is_string($value)) {
+                throw new TypeError($rule . '() needs strings, got ' . get_debug_type($value) . ' at position ' . $position . '.');
+            }
+            $list[] = $value;
+            ++$position;
+        }
+
+        return $list;
     }
 
     /**
