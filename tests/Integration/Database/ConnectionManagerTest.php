@@ -13,6 +13,7 @@ use Sloop\Database\Config\ValidatedConfig;
 use Sloop\Database\Connection;
 use Sloop\Database\ConnectionManager;
 use Sloop\Database\Dialect;
+use Sloop\Database\Exception\DatabaseConnectionException;
 use Sloop\Database\Exception\QueryException;
 use Sloop\Database\Factory\ConnectionFactory;
 use Sloop\Database\Factory\PdoConnectionFactory;
@@ -606,6 +607,37 @@ final class ConnectionManagerTest extends IntegrationTestCase
             }
 
             $writer->statement('DROP TABLE IF EXISTS ' . self::READ_ROUTE_TABLE);
+        }
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function primaryPersistence(): array
+    {
+        return ['persistent' => [true], 'not persistent' => [false]];
+    }
+
+    #[DataProvider('primaryPersistence')]
+    public function testAPrimaryTheServerClosedForIdlingIsOpenedAgainForTheNextWrite(bool $persistent): void
+    {
+        $config               = self::defaultConfig();
+        $config['persistent'] = $persistent;
+        $manager              = $this->manager($config);
+        $manager->connection(true)->statement('DROP TABLE IF EXISTS ' . self::READ_ROUTE_TABLE);
+        $manager->connection(true)->statement('CREATE TABLE ' . self::READ_ROUTE_TABLE . ' (id INT NOT NULL)');
+
+        try {
+            $manager->connection(true)->statement('SET SESSION wait_timeout = 1');
+            sleep(3);
+
+            $this->assertThrows(DatabaseConnectionException::class, static fn () => $manager->connection(true)->statement('INSERT INTO ' . self::READ_ROUTE_TABLE . ' (id) VALUES (1)'));
+
+            $manager->connection(true)->statement('INSERT INTO ' . self::READ_ROUTE_TABLE . ' (id) VALUES (2)');
+
+            $this->assertSame([['id' => 2]], $manager->connection(true)->query('SELECT id FROM ' . self::READ_ROUTE_TABLE)->asArray());
+        } finally {
+            $manager->connection(true)->statement('DROP TABLE IF EXISTS ' . self::READ_ROUTE_TABLE);
         }
     }
 }

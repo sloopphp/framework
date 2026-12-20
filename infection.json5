@@ -466,7 +466,7 @@
                 // so only the work differs. Pinned to the line because the
                 // method's other return is killable. Same shape as the two
                 // Str cache hits above.
-                "Sloop\\Database\\ConnectionManager::resolvePool::877",
+                "Sloop\\Database\\ConnectionManager::resolvePool::904",
                 // Connection::castRow returns the row untouched when no column
                 // is converted. Falling through walks the same row and copies
                 // every value across unchanged, because the isset() on an empty
