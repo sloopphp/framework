@@ -55,6 +55,17 @@ final class Select extends BuilderWhere
     private const string GROUPS_ALIAS = 'sloop_groups';
 
     /**
+     * Name count() reads its tally under when it adds one beside the rows.
+     *
+     * The tally is written after every column of the statement, and of two
+     * columns under one name a row keeps the rightmost, so a column of the
+     * caller's that goes by the same name does not take its place.
+     *
+     * @var string
+     */
+    private const string COUNT_ALIAS = 'sloop_count';
+
+    /**
      * Columns to select; empty selects every column.
      *
      * A column paired with a name to return it under arrives here as the one
@@ -1771,6 +1782,18 @@ final class Select extends BuilderWhere
      * each column under a name of its own: two columns under one name are
      * refused by both servers here, though execute() returns them.
      *
+     * A statement read neither way whose select list gives a name, and whose
+     * sort names one of those names or is an Expression or a window call, as
+     * sortsBySelectedName() tells, cannot have its select list replaced alone:
+     * the sort would point at nothing. When every name the sort names renames
+     * a plain column, no output name stands twice and nothing selects every
+     * column, those names are replaced in the sort by the columns they rename
+     * and COUNT(*) is read as above. Otherwise the select list and the sort
+     * are kept, COUNT(*) OVER () is added as one more column, and one row is
+     * read: the count is that column, or 0 when no row comes back. The server
+     * then judges the sort as it judges it for execute(), so a sort it finds
+     * ambiguous there is refused here too.
+     *
      * A NOWAIT lock is refused rather than counted; requireCountableLock()
      * says why. The other locks are left alone: a plain FOR UPDATE waits and
      * then reports the wait, and SKIP LOCKED counts what it could take.
@@ -1787,10 +1810,48 @@ final class Select extends BuilderWhere
     {
         $this->requireCountableLock('count');
 
-        $row = $this->runReading([Expression::of('COUNT(*)')], null, null, overGroups: true, overFolds: true)->first();
+        if (!$this->sortsBySelectedName()) {
+            return self::readCount(
+                $this->runReading([Expression::of('COUNT(*)')], null, null, overGroups: true, overFolds: true),
+            );
+        }
 
-        $count = array_values($row ?? [])[0] ?? null;
+        $orders = $this->sortWithColumnsForAliases();
 
+        if ($orders !== null) {
+            $counted         = clone $this;
+            $counted->orders = $orders;
+
+            return self::readCount($counted->runReading([Expression::of('COUNT(*)')], null, null));
+        }
+
+        $tally = new SelectedColumn(Expression::count()->over(), self::COUNT_ALIAS);
+        $row   = $this->runReading([...$this->columns, $tally], 1, null)->first();
+
+        return $row === null ? 0 : self::requireCount($row[self::COUNT_ALIAS] ?? null);
+    }
+
+    /**
+     * Read the count a statement selecting only COUNT(*) returned.
+     *
+     * @param  Result                   $result Rows of the statement, one row of one column
+     * @return int                      The count
+     * @throws UnexpectedValueException When the value read is not an integer
+     */
+    private static function readCount(Result $result): int
+    {
+        return self::requireCount(array_values($result->first() ?? [])[0] ?? null);
+    }
+
+    /**
+     * Take a value read as a count, refusing one that is not an integer.
+     *
+     * @param  int|float|string|bool|DateTimeImmutable|Number|null $count Value the server returned
+     * @return int                                                 The count
+     * @throws UnexpectedValueException                            When the value is not an integer
+     */
+    private static function requireCount(int|float|string|bool|DateTimeImmutable|Number|null $count): int
+    {
         if (!\is_int($count)) {
             throw new UnexpectedValueException(
                 'COUNT(*) returned ' . get_debug_type($count) . ' where an integer was expected.',
@@ -1829,6 +1890,13 @@ final class Select extends BuilderWhere
      * a select list the server refuses for get(), such as a column outside
      * the GROUP BY under ONLY_FULL_GROUP_BY, is refused here as well.
      *
+     * A statement read neither way whose sort names a name its select list
+     * gives, or is an Expression or a window call while the select list gives
+     * one, as sortsBySelectedName() tells, keeps its select list and its sort
+     * in the same way and is read for its first row, so the sort finds the
+     * name it points at, and a sort the server refuses for get() is refused
+     * here as well.
+     *
      * @return bool                        True when at least one row matched, or when a statement that may fold its rows returns one
      * @throws LogicException              When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, or a statement nested in this one is refused for one of these
      * @throws InvalidArgumentException    When an identifier is malformed, or an aggregate carries DISTINCT, a sort order or a separator it does not take
@@ -1839,7 +1907,8 @@ final class Select extends BuilderWhere
      */
     public function exists(): bool
     {
-        $columns = $this->unions === [] && $this->groupsRows() ? null : [Expression::of('1')];
+        $keepsList = ($this->unions === [] && $this->groupsRows()) || $this->sortsBySelectedName();
+        $columns   = $keepsList ? null : [Expression::of('1')];
 
         return !$this->runReading($columns, 1, null, overFolds: true)->isEmpty();
     }
@@ -2522,6 +2591,169 @@ final class Select extends BuilderWhere
         }
 
         return false;
+    }
+
+    /**
+     * Tell whether this statement sorts by something only its select list explains.
+     *
+     * A sort term naming a name the select list gives, or written as an
+     * expression or a window call that may name one, is left pointing at
+     * nothing once a shortcut replaces the select list, and both servers
+     * refuse it with 1054 where execute() runs. Only a statement the
+     * shortcuts would otherwise read directly is asked about: a combined,
+     * grouped or folding one is read as a table of its own, which keeps the
+     * select list already.
+     *
+     * A name with a table in front is the table's column, never one the select
+     * list gives. Names are matched without regard to case, as both servers
+     * match them.
+     *
+     * @return bool True when the select list gives a name and a sort term names one of them or is an expression
+     */
+    private function sortsBySelectedName(): bool
+    {
+        if ($this->unions !== [] || $this->groupsRows() || $this->mayFoldRows()) {
+            return false;
+        }
+
+        $aliases = $this->selectedAliases();
+
+        if ($aliases === []) {
+            return false;
+        }
+
+        foreach ($this->orders as $order) {
+            if (!\is_string($order->column) || isset($aliases[self::nameKey($order->column)])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Rewrite the sort with each name the select list gives replaced by the column it renames.
+     *
+     * Possible only when the server would read every such name the same way
+     * once it is gone: each one the sort names renames a plain column, no
+     * output name of the select list stands twice, and nothing in it stands
+     * for every column, whose names cannot be told here. Otherwise the server
+     * may find the name ambiguous where execute() runs, or read a different
+     * column, so the sort is left for count() to keep as written.
+     *
+     * @return list<Order>|null         The rewritten sort, or null when it cannot be rewritten
+     * @throws InvalidArgumentException When a column name in the select list is malformed
+     */
+    private function sortWithColumnsForAliases(): ?array
+    {
+        if (!$this->namesEveryColumnOnce()) {
+            return null;
+        }
+
+        $aliases = $this->selectedAliases();
+        $orders  = [];
+
+        foreach ($this->orders as $order) {
+            if (!\is_string($order->column)) {
+                return null;
+            }
+
+            $source = $aliases[self::nameKey($order->column)] ?? $order->column;
+
+            if (!\is_string($source)) {
+                return null;
+            }
+
+            $orders[] = new Order($source, $order->direction);
+        }
+
+        return $orders;
+    }
+
+    /**
+     * Tell whether every column of the select list comes back under a name of its own that can be told here.
+     *
+     * A column written as `*` or `t.*` brings names that cannot be told
+     * without the table, and two columns under one name, compared without
+     * regard to case, leave a sort by that name ambiguous. A window call
+     * written without a name comes back under its own text, which no alias
+     * the sort names is expected to repeat, so it is passed over.
+     *
+     * @return bool                     True when no output name stands twice and nothing stands for every column
+     * @throws InvalidArgumentException When a column name is malformed
+     */
+    private function namesEveryColumnOnce(): bool
+    {
+        $names = [];
+
+        foreach ($this->columns as $column) {
+            $name = match (true) {
+                $column instanceof SelectedColumn => $column->alias,
+                \is_string($column)               => self::lastSegment($column),
+                default                           => null,
+            };
+
+            if ($name === null) {
+                continue;
+            }
+
+            if ($name === '*' || isset($names[self::nameKey($name)])) {
+                return false;
+            }
+
+            $names[self::nameKey($name)] = $name;
+        }
+
+        return true;
+    }
+
+    /**
+     * Collect the names the select list gives, each with what it renames.
+     *
+     * Of a name given twice the last is kept; a statement giving one twice is
+     * never rewritten, so which one stands does not reach the SQL.
+     *
+     * @return array<string, string|Expression|SubQuery|WindowExpression|FunctionCall> What each name renames, keyed by the name as nameKey() reads it
+     */
+    private function selectedAliases(): array
+    {
+        $aliases = [];
+
+        foreach ($this->columns as $column) {
+            if ($column instanceof SelectedColumn) {
+                $aliases[self::nameKey($column->alias)] = $column->source;
+            }
+        }
+
+        return $aliases;
+    }
+
+    /**
+     * Read a name the way both servers compare column names: without regard to case.
+     *
+     * A qualified name reads as no name the select list gives, since the key
+     * keeps its dot and an alias holds none.
+     *
+     * @param  string $name Column name or alias
+     * @return string The name to compare by
+     */
+    private static function nameKey(string $name): string
+    {
+        return mb_strtolower($name);
+    }
+
+    /**
+     * Read the name a column written as a string comes back under.
+     *
+     * @param  string                   $column Column as written in the select list
+     * @return string                   Its last segment, or `*` for every column
+     * @throws InvalidArgumentException When the identifier is malformed
+     */
+    private static function lastSegment(string $column): string
+    {
+        $segments = IdentifierQuoter::split($column);
+
+        return $segments[array_key_last($segments)];
     }
 
     /**
