@@ -642,4 +642,41 @@ final class ConnectionManagerTest extends IntegrationTestCase
             $manager->connection(true)->statement('DROP TABLE IF EXISTS ' . self::READ_ROUTE_TABLE);
         }
     }
+
+    public function testAReadThatOutlastsThePoolsReadTimeoutFailsAsAConnectionErrorAtTheTimeout(): void
+    {
+        // Not persistent: a persistent handle keeps the 2-second limit it was
+        // made with, and later tests sharing the DSN would inherit it. A read
+        // only: a write cut by the limit still completes on the server.
+        $config = self::defaultConfig();
+        $config['read_timeout_seconds'] = 2;
+        $previous   = \ini_get('mysqlnd.net_read_timeout');
+        $manager    = $this->manager($config);
+        $connection = $manager->connection();
+
+        $this->assertSame($previous, \ini_get('mysqlnd.net_read_timeout'));
+
+        $started = microtime(true);
+        $e       = $this->assertThrows(
+            DatabaseConnectionException::class,
+            static fn () => $connection->query('SELECT SLEEP(5)'),
+        );
+        $elapsed = microtime(true) - $started;
+
+        // Let the timed-out session go before teardown.
+        unset($connection, $manager);
+
+        $this->assertSame(2006, $e->driverCode);
+        $this->assertGreaterThanOrEqual(1.9, $elapsed);
+        $this->assertLessThan(4.0, $elapsed);
+    }
+
+    public function testAReadWithinThePoolsReadTimeoutIsAnswered(): void
+    {
+        $config = self::defaultConfig();
+        $config['read_timeout_seconds'] = 3;
+        $manager = $this->manager($config);
+
+        $this->assertSame([['s' => 0]], $manager->connection()->query('SELECT SLEEP(1) AS s')->asArray());
+    }
 }

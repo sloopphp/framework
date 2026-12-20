@@ -23,6 +23,7 @@ final class PoolConfigTest extends TestCase
             charset: null,
             collation: null,
             connectTimeoutSeconds: null,
+            readTimeoutSeconds: null,
             options: [],
         );
     }

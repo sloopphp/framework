@@ -37,6 +37,7 @@ final class ConnectionConfigResolver
         'charset',
         'collation',
         'connect_timeout_seconds',
+        'read_timeout_seconds',
         'options',
     ];
 
@@ -58,6 +59,7 @@ final class ConnectionConfigResolver
         'charset',
         'collation',
         'connect_timeout_seconds',
+        'read_timeout_seconds',
         'options',
         'read',
         'health_check',
@@ -264,6 +266,7 @@ final class ConnectionConfigResolver
             charset:               self::extractOptionalCharset($name, $config),
             collation:             self::extractOptionalIdentifier($name, $config, 'collation'),
             connectTimeoutSeconds: self::extractOptionalPositiveInt($name, $config, 'connect_timeout_seconds'),
+            readTimeoutSeconds:    self::extractOptionalPositiveInt($name, $config, 'read_timeout_seconds'),
             options:               self::extractOptions($name, $config),
         );
     }
@@ -298,6 +301,7 @@ final class ConnectionConfigResolver
         $logAllQueries   = self::extractBool($name, $config, 'log_all_queries', self::DEFAULT_LOG_ALL_QUERIES);
         $slowThresholdMs = self::extractOptionalPositiveInt($name, $config, 'slow_query_threshold_ms');
         $queryTimeoutMs  = self::extractOptionalPositiveInt($name, $config, 'query_timeout_ms');
+        self::assertReadTimeoutOutlastsQueryTimeout($name, $primary, $replicas, $queryTimeoutMs);
         $persistent      = self::extractBool($name, $config, 'persistent', self::DEFAULT_PERSISTENT);
         $prefix          = self::extractOptionalPrefix($name, $config) ?? self::DEFAULT_PREFIX;
         $casts           = self::extractOptionalCastMode($name, $config) ?? self::DEFAULT_CASTS;
@@ -322,6 +326,44 @@ final class ConnectionConfigResolver
             strictMode:            $strictMode,
             migrationsTable:       $migrationsTable,
         );
+    }
+
+    /**
+     * Reject a read timeout that would cut a statement before the query timeout stops it.
+     *
+     * The read timeout drops the connection (error 2006) while the query
+     * timeout only ends the statement, so the read timeout has to be the
+     * longer of the two for the query timeout to take effect. Checked for the
+     * primary and every replica, because a `read[]` entry may set its own
+     * read timeout.
+     *
+     * @param  string                  $name           Pool name for error messages
+     * @param  ValidatedConfig         $primary        Validated primary entry
+     * @param  list<ValidatedConfig>   $replicas       Validated replica entries
+     * @param  int|null                $queryTimeoutMs Pool query timeout in milliseconds, or null when unset
+     * @return void
+     * @throws DatabaseConfigException When an entry's read_timeout_seconds x 1000 is not greater than query_timeout_ms
+     */
+    private static function assertReadTimeoutOutlastsQueryTimeout(string $name, ValidatedConfig $primary, array $replicas, ?int $queryTimeoutMs): void
+    {
+        if ($queryTimeoutMs === null) {
+            return;
+        }
+
+        $entries = ['' => $primary];
+        foreach ($replicas as $index => $replica) {
+            $entries['.read[' . $index . ']'] = $replica;
+        }
+
+        foreach ($entries as $suffix => $entry) {
+            if ($entry->readTimeoutSeconds !== null && $entry->readTimeoutSeconds * 1000 <= $queryTimeoutMs) {
+                throw new DatabaseConfigException(
+                    'Connection [' . $name . $suffix . ']: config key "read_timeout_seconds" ('
+                        . $entry->readTimeoutSeconds . ' s) must be longer than "query_timeout_ms" ('
+                        . $queryTimeoutMs . ' ms); otherwise the connection is dropped before the query timeout stops the statement.',
+                );
+            }
+        }
     }
 
     /**

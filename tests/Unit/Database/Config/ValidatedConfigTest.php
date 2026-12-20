@@ -22,6 +22,7 @@ final class ValidatedConfigTest extends TestCase
             charset: 'utf8mb4',
             collation: 'utf8mb4_unicode_ci',
             connectTimeoutSeconds: 5,
+            readTimeoutSeconds: null,
             options: [PDO::ATTR_PERSISTENT => true],
         );
 
@@ -49,6 +50,7 @@ final class ValidatedConfigTest extends TestCase
             charset: null,
             collation: null,
             connectTimeoutSeconds: null,
+            readTimeoutSeconds: null,
             options: [],
         );
 
