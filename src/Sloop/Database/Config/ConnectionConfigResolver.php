@@ -301,7 +301,9 @@ final class ConnectionConfigResolver
         $logAllQueries   = self::extractBool($name, $config, 'log_all_queries', self::DEFAULT_LOG_ALL_QUERIES);
         $slowThresholdMs = self::extractOptionalPositiveInt($name, $config, 'slow_query_threshold_ms');
         $queryTimeoutMs  = self::extractOptionalPositiveInt($name, $config, 'query_timeout_ms');
-        self::assertReadTimeoutOutlastsQueryTimeout($name, $primary, $replicas, $queryTimeoutMs);
+        if ($queryTimeoutMs !== null) {
+            self::assertReadTimeoutOutlastsQueryTimeout($name, $primary, $replicas, $queryTimeoutMs);
+        }
         $persistent      = self::extractBool($name, $config, 'persistent', self::DEFAULT_PERSISTENT);
         $prefix          = self::extractOptionalPrefix($name, $config) ?? self::DEFAULT_PREFIX;
         $casts           = self::extractOptionalCastMode($name, $config) ?? self::DEFAULT_CASTS;
@@ -340,16 +342,12 @@ final class ConnectionConfigResolver
      * @param  string                  $name           Pool name for error messages
      * @param  ValidatedConfig         $primary        Validated primary entry
      * @param  list<ValidatedConfig>   $replicas       Validated replica entries
-     * @param  int|null                $queryTimeoutMs Pool query timeout in milliseconds, or null when unset
+     * @param  int                     $queryTimeoutMs Pool query timeout in milliseconds
      * @return void
      * @throws DatabaseConfigException When an entry's read_timeout_seconds x 1000 is not greater than query_timeout_ms
      */
-    private static function assertReadTimeoutOutlastsQueryTimeout(string $name, ValidatedConfig $primary, array $replicas, ?int $queryTimeoutMs): void
+    private static function assertReadTimeoutOutlastsQueryTimeout(string $name, ValidatedConfig $primary, array $replicas, int $queryTimeoutMs): void
     {
-        if ($queryTimeoutMs === null) {
-            return;
-        }
-
         $entries = ['' => $primary];
         foreach ($replicas as $index => $replica) {
             $entries['.read[' . $index . ']'] = $replica;

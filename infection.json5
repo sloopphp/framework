@@ -237,7 +237,7 @@
             "ignore": [
                 "Sloop\\Database\\Connection::setCastMode::578",
                 "Sloop\\Database\\Connection::query::743",
-                "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::734",
+                "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::732",
                 "Sloop\\Database\\Query\\Select::castMode::931"
             ]
         },

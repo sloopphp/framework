@@ -75,7 +75,7 @@ final readonly class PdoConnectionFactory implements ConnectionFactory
             return ($this->opener)($dsn, $config->username, $config->password, $options, $name);
         }
 
-        $previous = (string) \ini_get(self::READ_TIMEOUT_INI);
+        $previous = \ini_get(self::READ_TIMEOUT_INI);
         ini_set(self::READ_TIMEOUT_INI, (string) $config->readTimeoutSeconds);
         try {
             return ($this->opener)($dsn, $config->username, $config->password, $options, $name);
