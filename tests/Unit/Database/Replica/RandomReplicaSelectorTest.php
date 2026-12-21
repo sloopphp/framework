@@ -22,6 +22,7 @@ final class RandomReplicaSelectorTest extends TestCase
             charset: 'utf8mb4',
             collation: null,
             connectTimeoutSeconds: 2,
+            readTimeoutSeconds: null,
             options: [],
         );
     }

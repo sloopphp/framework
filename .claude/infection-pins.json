@@ -86,7 +86,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::692": {
+        "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::732": {
             "line": "if ($value === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1

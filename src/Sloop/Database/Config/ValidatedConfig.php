@@ -31,6 +31,7 @@ final readonly class ValidatedConfig
      * @param string|null       $charset               Connection charset (null lets the resolver apply its default)
      * @param string|null       $collation             Connection collation (null skips the COLLATE clause)
      * @param int|null          $connectTimeoutSeconds TCP connect timeout (null lets the resolver apply its default)
+     * @param int|null          $readTimeoutSeconds    Seconds a read from the server may block before the connection is dropped (null leaves mysqlnd.net_read_timeout as it is)
      * @param array<int, mixed> $options               Caller-supplied PDO attribute overrides (int keys)
      */
     public function __construct(
@@ -44,6 +45,7 @@ final readonly class ValidatedConfig
         public ?string $charset,
         public ?string $collation,
         public ?int $connectTimeoutSeconds,
+        public ?int $readTimeoutSeconds,
         public array $options,
     ) {
     }

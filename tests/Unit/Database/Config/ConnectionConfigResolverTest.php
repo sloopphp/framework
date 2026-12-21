@@ -1821,4 +1821,185 @@ final class ConnectionConfigResolverTest extends TestCase
             $e->getMessage(),
         );
     }
+
+    /**
+     * @return array<string, array{int|null}>
+     */
+    public static function validReadTimeoutSecondsProvider(): array
+    {
+        return [
+            'positive int'  => [30],
+            'minimum 1'     => [1],
+            'explicit null' => [null],
+        ];
+    }
+
+    #[DataProvider('validReadTimeoutSecondsProvider')]
+    public function testValidateKeepsTheReadTimeoutSeconds(?int $value): void
+    {
+        $config = ConnectionConfigResolver::validate('master', [
+            'driver'               => 'mysql',
+            'host'                 => 'localhost',
+            'database'             => 'app',
+            'read_timeout_seconds' => $value,
+        ]);
+
+        $this->assertSame($value, $config->readTimeoutSeconds);
+    }
+
+    public function testValidateLeavesTheReadTimeoutUnsetWhenTheKeyIsAbsent(): void
+    {
+        $config = ConnectionConfigResolver::validate('master', [
+            'driver'   => 'mysql',
+            'host'     => 'localhost',
+            'database' => 'app',
+        ]);
+
+        $this->assertNull($config->readTimeoutSeconds);
+    }
+
+    /**
+     * @return array<string, array{0: mixed, 1: string}>
+     */
+    public static function invalidReadTimeoutSecondsProvider(): array
+    {
+        return [
+            'non-int string' => ['30', 'must be an integer'],
+            'float'          => [1.5,  'must be an integer'],
+            'bool true'      => [true, 'must be an integer'],
+            'zero'           => [0,    'must be >= 1, got 0'],
+            'negative'       => [-1,   'must be >= 1, got -1'],
+        ];
+    }
+
+    #[DataProvider('invalidReadTimeoutSecondsProvider')]
+    public function testValidateRejectsAnInvalidReadTimeoutSeconds(mixed $value, string $expectedSuffix): void
+    {
+        $e = $this->assertThrows(
+            DatabaseConfigException::class,
+            static fn () => ConnectionConfigResolver::validate('master', [
+                'driver'               => 'mysql',
+                'host'                 => 'localhost',
+                'database'             => 'app',
+                'read_timeout_seconds' => $value,
+            ]),
+        );
+        $this->assertSame(
+            'Connection [master]: config key "read_timeout_seconds" ' . $expectedSuffix . '.',
+            $e->getMessage(),
+        );
+    }
+
+    public function testValidatePoolGivesThePoolsReadTimeoutToThePrimaryAndInheritingReplicas(): void
+    {
+        $pool = ConnectionConfigResolver::validatePool('mydb', [
+            'driver'               => 'mysql',
+            'host'                 => 'primary.example.com',
+            'database'             => 'app',
+            'read_timeout_seconds' => 30,
+            'read'                 => [
+                ['host' => 'replica-1.example.com'],
+                ['host' => 'replica-2.example.com', 'read_timeout_seconds' => 10],
+            ],
+        ]);
+
+        $this->assertSame(30, $pool->primary->readTimeoutSeconds);
+        $this->assertSame(30, $pool->replicas[0]->readTimeoutSeconds);
+        $this->assertSame(10, $pool->replicas[1]->readTimeoutSeconds);
+    }
+
+    /**
+     * @return array<string, array{int, int}>
+     */
+    public static function readTimeoutLongerThanQueryTimeoutProvider(): array
+    {
+        return [
+            'one millisecond short of the read timeout' => [2, 1999],
+            'far shorter query timeout'                 => [30, 5000],
+        ];
+    }
+
+    #[DataProvider('readTimeoutLongerThanQueryTimeoutProvider')]
+    public function testValidatePoolAcceptsAReadTimeoutLongerThanTheQueryTimeout(int $readSeconds, int $queryMs): void
+    {
+        $pool = ConnectionConfigResolver::validatePool('mydb', [
+            'driver'               => 'mysql',
+            'host'                 => 'primary.example.com',
+            'database'             => 'app',
+            'read_timeout_seconds' => $readSeconds,
+            'query_timeout_ms'     => $queryMs,
+        ]);
+
+        $this->assertSame($readSeconds, $pool->primary->readTimeoutSeconds);
+        $this->assertSame($queryMs, $pool->queryTimeoutMs);
+    }
+
+    /**
+     * @return array<string, array{int, int}>
+     */
+    public static function readTimeoutNotLongerThanQueryTimeoutProvider(): array
+    {
+        return [
+            'equal'                 => [2, 2000],
+            'query timeout longer'  => [2, 3000],
+        ];
+    }
+
+    #[DataProvider('readTimeoutNotLongerThanQueryTimeoutProvider')]
+    public function testValidatePoolRejectsAReadTimeoutNotLongerThanTheQueryTimeout(int $readSeconds, int $queryMs): void
+    {
+        $e = $this->assertThrows(
+            DatabaseConfigException::class,
+            static fn () => ConnectionConfigResolver::validatePool('mydb', [
+                'driver'               => 'mysql',
+                'host'                 => 'primary.example.com',
+                'database'             => 'app',
+                'read_timeout_seconds' => $readSeconds,
+                'query_timeout_ms'     => $queryMs,
+            ]),
+        );
+        $this->assertSame(
+            'Connection [mydb]: config key "read_timeout_seconds" (' . $readSeconds . ' s) must be longer than "query_timeout_ms" ('
+                . $queryMs . ' ms); otherwise the connection is dropped before the query timeout stops the statement.',
+            $e->getMessage(),
+        );
+    }
+
+    public function testValidatePoolRejectsAReplicaWhoseOwnReadTimeoutIsNotLongerThanTheQueryTimeout(): void
+    {
+        $e = $this->assertThrows(
+            DatabaseConfigException::class,
+            static fn () => ConnectionConfigResolver::validatePool('mydb', [
+                'driver'               => 'mysql',
+                'host'                 => 'primary.example.com',
+                'database'             => 'app',
+                'read_timeout_seconds' => 30,
+                'query_timeout_ms'     => 5000,
+                'read'                 => [
+                    ['host' => 'replica-1.example.com'],
+                    ['host' => 'replica-2.example.com', 'read_timeout_seconds' => 5],
+                ],
+            ]),
+        );
+        $this->assertSame(
+            'Connection [mydb.read[1]]: config key "read_timeout_seconds" (5 s) must be longer than "query_timeout_ms" (5000 ms); otherwise the connection is dropped before the query timeout stops the statement.',
+            $e->getMessage(),
+        );
+    }
+
+    public function testValidatePoolAcceptsAQueryTimeoutWhenOnlySomeEntriesSetAReadTimeout(): void
+    {
+        $pool = ConnectionConfigResolver::validatePool('mydb', [
+            'driver'           => 'mysql',
+            'host'             => 'primary.example.com',
+            'database'         => 'app',
+            'query_timeout_ms' => 5000,
+            'read'             => [
+                ['host' => 'replica-1.example.com', 'read_timeout_seconds' => 6],
+            ],
+        ]);
+
+        $this->assertNull($pool->primary->readTimeoutSeconds);
+        $this->assertSame(6, $pool->replicas[0]->readTimeoutSeconds);
+    }
 }
