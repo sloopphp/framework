@@ -282,7 +282,7 @@ final class ConnectionConfigResolver
      * @param  string                  $name   Pool name (the connections.<name> key)
      * @param  array<array-key, mixed> $config Raw pool config array
      * @return PoolConfig              Validated pool with primary + replicas + behavior settings
-     * @throws DatabaseConfigException When any key is unknown, required key is missing, a value has the wrong type or is not allowed, or casts is CastMode::Full without the bcmath extension
+     * @throws DatabaseConfigException When any key is unknown, required key is missing, a value has the wrong type or is not allowed, an entry's read_timeout_seconds x 1000 is not greater than query_timeout_ms, or casts is CastMode::Full without the bcmath extension
      */
     public static function validatePool(string $name, array $config): PoolConfig
     {
