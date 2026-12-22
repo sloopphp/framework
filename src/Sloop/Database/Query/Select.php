@@ -69,7 +69,9 @@ final class Select extends BuilderWhere
      * Name under which value() and pluck() read their column beside a select list they keep.
      *
      * Written after every column of the statement, for the reason COUNT_ALIAS
-     * gives.
+     * gives. A plain column added under a name the select list already gives
+     * leaves a sort by that name ambiguous on both servers, so when one does,
+     * nameBesideSelectList() picks a free name instead.
      *
      * @var string
      */
@@ -78,8 +80,8 @@ final class Select extends BuilderWhere
     /**
      * Name under which pluck() reads its key column beside a select list it keeps.
      *
-     * Written after every column of the statement, for the reason COUNT_ALIAS
-     * gives.
+     * Written after every column of the statement, and renamed when the select
+     * list gives the name already, as VALUE_ALIAS is.
      *
      * @var string
      */
@@ -1779,9 +1781,10 @@ final class Select extends BuilderWhere
         $replaceable = $this->replaceableBesideSort();
 
         if ($replaceable === null) {
-            $kept = $this->runReading([...$this->columns, new SelectedColumn($column, self::VALUE_ALIAS)], 1, $this->offset)->first();
+            $alias = $this->nameBesideSelectList(self::VALUE_ALIAS);
+            $kept  = $this->runReading([...$this->columns, new SelectedColumn($column, $alias)], 1, $this->offset)->first();
 
-            return $kept === null ? null : ($kept[self::VALUE_ALIAS] ?? null);
+            return $kept === null ? null : ($kept[$alias] ?? null);
         }
 
         $row = $replaceable->runReading([$column], 1, $this->offset)->first();
@@ -2322,15 +2325,17 @@ final class Select extends BuilderWhere
             return $replaceable->runReading($columns, $this->limit, $this->offset)->asArray();
         }
 
-        $read = $keyColumn === null
-            ? [new SelectedColumn($valueColumn, self::VALUE_ALIAS)]
-            : [new SelectedColumn($keyColumn, self::KEY_ALIAS), new SelectedColumn($valueColumn, self::VALUE_ALIAS)];
-        $rows = [];
+        $valueAlias = $this->nameBesideSelectList(self::VALUE_ALIAS);
+        $keyAlias   = $this->nameBesideSelectList(self::KEY_ALIAS);
+        $read       = $keyColumn === null
+            ? [new SelectedColumn($valueColumn, $valueAlias)]
+            : [new SelectedColumn($keyColumn, $keyAlias), new SelectedColumn($valueColumn, $valueAlias)];
+        $rows       = [];
 
         foreach ($this->runReading([...$this->columns, ...$read], $this->limit, $this->offset)->asArray() as $kept) {
             $rows[] = $keyColumn === null
-                ? [$kept[self::VALUE_ALIAS] ?? null]
-                : [$kept[self::KEY_ALIAS] ?? null, $kept[self::VALUE_ALIAS] ?? null];
+                ? [$kept[$valueAlias] ?? null]
+                : [$kept[$keyAlias] ?? null, $kept[$valueAlias] ?? null];
         }
 
         return $rows;
@@ -2958,6 +2963,47 @@ final class Select extends BuilderWhere
         }
 
         return true;
+    }
+
+    /**
+     * Pick a name for a column a shortcut adds after the select list, one the select list does not already give.
+     *
+     * A sort naming a name the select list gives would find two columns
+     * under it once the added column took the same name, and both servers
+     * refuse that as ambiguous where execute() runs. So the name is the one
+     * asked for when no column of the select list comes back under it, and
+     * otherwise that name with the first free number appended. Names are
+     * compared without regard to case. Names a column written as `*` or `t.*`
+     * brings cannot be told without the table, so a table column of the
+     * same name is not seen here.
+     *
+     * @param  string                   $name Name the shortcut would use
+     * @return string                   A name no column of the select list comes back under
+     * @throws InvalidArgumentException When a column name in the select list is malformed
+     */
+    private function nameBesideSelectList(string $name): string
+    {
+        $taken = [];
+
+        foreach ($this->columns as $column) {
+            $given = match (true) {
+                $column instanceof SelectedColumn => $column->alias,
+                \is_string($column)               => self::lastSegment($column),
+                default                           => null,
+            };
+
+            if ($given !== null) {
+                $taken[self::nameKey($given)] = $given;
+            }
+        }
+
+        $free = $name;
+
+        for ($suffix = 2; isset($taken[self::nameKey($free)]); $suffix++) {
+            $free = $name . '_' . $suffix;
+        }
+
+        return $free;
     }
 
     /**

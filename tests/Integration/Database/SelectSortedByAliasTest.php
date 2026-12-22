@@ -229,7 +229,30 @@ final class SelectSortedByAliasTest extends TransactionalIntegrationTestCase
         $this->assertSame(3, $select->max('id'));
     }
 
-    public function testShortcutsAgreeWithGetWhenSortedByACallerColumnNamedLikeTheirOwn(): void
+    public function testShortcutsAgreeWithGetWhenSortedByACallerColumnAliasNamedLikeTheirOwn(): void
+    {
+        // A plain column under the name a shortcut adds its own column by,
+        // sorted by that name: the added column takes another name, so the
+        // sort finds the caller's column alone, as it does for get().
+        foreach (['sloop_value', 'sloop_key', 'sloop_aggregate', 'sloop_count'] as $alias) {
+            // sloop_aggregate and sloop_count are read beside a window call,
+            // which the servers do not find ambiguous with a column alias.
+            $select = $this->connection
+                ->select('id', ['score', $alias], [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+                ->from('users')
+                ->orderBy('k')
+                ->orderBy($alias);
+
+            $this->assertSame([2, 3, 1], array_column($select->get(), 'id'), $alias);
+            $this->assertSame(2, $select->value('id'), $alias);
+            $this->assertSame([2, 3, 1], $select->pluck('id'), $alias);
+            $this->assertSame([2 => 'bob', 3 => 'carol', 1 => 'alice'], $select->pluck('name', 'id'), $alias);
+            $this->assertSame('60', $select->sum('score'), $alias);
+            $this->assertSame(3, $select->count(), $alias);
+        }
+    }
+
+    public function testShortcutsAgreeWithGetWhenSortedByACallerWindowNamedLikeTheirOwn(): void
     {
         foreach (['sloop_value', 'sloop_key', 'sloop_aggregate'] as $alias) {
             $select = $this->connection

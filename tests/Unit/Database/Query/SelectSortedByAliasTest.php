@@ -445,6 +445,33 @@ final class SelectSortedByAliasTest extends TestCase
         );
     }
 
+    public function testAddedColumnsTakeANameTheSelectListDoesNotGive(): void
+    {
+        $select = $this->connection
+            ->select('id', ['score', 'SLOOP_VALUE'], ['name', 'sloop_value_2'], ['id', 'sloop_key'], [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('users')
+            ->orderBy('k');
+
+        $select->pluck('id', 'name');
+
+        $this->assertStringContainsString('`name` AS `sloop_key_2`, `id` AS `sloop_value_3`', $this->loggedSqls()[0]);
+    }
+
+    public function testAddedColumnsTakeANameATableColumnOfTheSelectListDoesNotGive(): void
+    {
+        $this->connection->statement('CREATE TABLE things (id INTEGER PRIMARY KEY, sloop_value TEXT NOT NULL, score INTEGER NOT NULL)');
+        $this->connection->statement("INSERT INTO things (id, sloop_value, score) VALUES (1, 'x', 20), (2, 'y', 10)");
+        $this->handler->clear();
+
+        $select = $this->connection
+            ->select('id', 'things.sloop_value', Expression::rowNumber()->over()->orderBy('score'), [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('things')
+            ->orderBy('k');
+
+        $this->assertSame([2, 1], $select->pluck('id'));
+        $this->assertStringContainsString('`id` AS `sloop_value_2`', $this->loggedSqls()[0]);
+    }
+
     public function testShortcutsLeaveTheBuildersSortAsWritten(): void
     {
         $aliased = $this->connection->select('id', ['score', 'k'])->from('users')->orderBy('k');

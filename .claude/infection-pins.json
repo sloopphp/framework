@@ -91,7 +91,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Query\\Select::castMode::961": {
+        "Sloop\\Database\\Query\\Select::castMode::963": {
             "line": "if ($mode === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1
@@ -206,12 +206,12 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Query\\Select::compileReading::1293": {
+        "Sloop\\Database\\Query\\Select::compileReading::1295": {
             "line": "orders:       $thenBy === null ? $this->orders : [...$this->orders, $thenBy],",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Query\\Select::compileOverUnion::1409": {
+        "Sloop\\Database\\Query\\Select::compileOverUnion::1411": {
             "line": "orders:       $thenBy === null ? $this->orders : [...$this->orders, $thenBy],",
             "nth": 0,
             "count": 1
