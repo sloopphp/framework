@@ -2973,12 +2973,14 @@ final class Select extends BuilderWhere
      * refuse that as ambiguous where execute() runs. So the name is the one
      * asked for when no column of the select list comes back under it, and
      * otherwise that name with the first free number appended. Names are
-     * compared without regard to case. Names a column written as `*` or `t.*`
-     * brings cannot be told without the table, so a table column of the
-     * same name is not seen here.
+     * compared without regard to case. Only names a column alias or a column
+     * written as a string gives are seen: names a column written as `*` or
+     * `t.*` brings cannot be told without the table, and the name an
+     * Expression or a call selected without an alias comes back under is not
+     * read, so a column of the same name from either is not seen here.
      *
      * @param  string                   $name Name the shortcut would use
-     * @return string                   A name no column of the select list comes back under
+     * @return string                   A name no aliased or string column of the select list comes back under
      * @throws InvalidArgumentException When a column name in the select list is malformed
      */
     private function nameBesideSelectList(string $name): string
