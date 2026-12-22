@@ -10,7 +10,13 @@ use Sloop\Http\HttpStatus;
 /**
  * Business-logic exception for expected application-level errors.
  *
- * Examples: validation failure, business rule violation, resource not found.
+ * A Service returns its expected failures (not found, no permission, a
+ * business rule broken) as values, and the controller turns them into a
+ * response. Throw this inside Connection::transaction() when the failure
+ * must undo the writes already made, and catch it outside the transaction
+ * to return the failure. Left uncaught, it reaches the exception handler,
+ * which logs it and answers with its status.
+ *
  * Default: HTTP 422 / warning.
  */
 class DomainException extends SloopException
