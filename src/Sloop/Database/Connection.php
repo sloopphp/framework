@@ -1317,6 +1317,8 @@ final class Connection
      * @throws LogicException           When already in a transaction
      * @throws DatabaseException        When begin/commit fails or retries are exhausted
      *
+     * @param-immediately-invoked-callable $callback
+     *
      * @noinspection PhpDocMissingThrowsInspection — callback-thrown exceptions rethrown unchanged per coding-standards
      * @noinspection PhpUnhandledExceptionInspection
      */
