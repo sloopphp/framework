@@ -1749,17 +1749,17 @@ final class Select extends BuilderWhere
      * offset(1)->value('name') reads the second row's name.
      *
      * A statement whose sort names a name its select list gives, or is an
-     * Expression or a window call while the select list gives one, cannot have its select list replaced alone,
-     * as count() describes. When every name the sort names renames a plain
-     * column, no output name stands twice and nothing selects every column,
-     * those names are replaced in the sort by the columns they rename and the
-     * select list is replaced as above. Otherwise the select list and the sort
-     * are kept and the column is read as one more column after them, so the
-     * rest of the row is sent too, and the server judges the sort as it judges
-     * it for execute(). A select list holding an aggregate or an Expression is
-     * kept the same way whenever the sort names one of its names or is an
-     * Expression or a window call, though the
-     * column read beside an aggregate is no longer one execute() would read:
+     * Expression or a window call while the select list gives one, cannot
+     * have its select list replaced alone, as count() describes. When every
+     * name the sort names renames a plain column, no output name stands twice
+     * and nothing selects every column, those names are replaced in the sort
+     * by the columns they rename and the select list is replaced as above.
+     * Otherwise the select list and the sort are kept and the column is read
+     * as one more column after them, so the rest of the row is sent too, and
+     * the server judges the sort as it judges it for execute(). A select list
+     * holding an aggregate or an Expression is kept the same way whenever the
+     * sort names one of its names or is an Expression or a window call, though
+     * the column read beside an aggregate is no longer one execute() would read:
      * under ONLY_FULL_GROUP_BY the server refuses it, and otherwise it answers
      * with the column of one of the matched rows.
      *
@@ -2001,8 +2001,9 @@ final class Select extends BuilderWhere
      * which shape is measured in the database guide.
      *
      * A statement neither grouped nor combined that is sorted by a name its
-     * select list gives, or by an expression while the select list gives a name, is read in one of three ways,
-     * asked in this order. When its select list holds an aggregate or an
+     * select list gives, or by an expression while the select list gives a
+     * name, is read in one of three ways, asked in this order. When its select
+     * list holds an aggregate or an
      * Expression, it is sent twice: as written with LIMIT 0, so the server
      * refuses what it refuses for execute(), and then as the total with the
      * sort left out, which ConnectionManager::select() may send to a different
@@ -2105,8 +2106,9 @@ final class Select extends BuilderWhere
      * the first group would be read as the whole.
      *
      * A statement neither grouped nor combined whose sort names a name its
-     * select list gives, or is an Expression or a window call while the select list gives one, is read as
-     * value() reads it when its select list cannot fold its rows: with the
+     * select list gives, or is an Expression or a window call while the
+     * select list gives one, is read as value() reads it when its select list
+     * cannot fold its rows: with the
      * sort rewritten to the columns the names rename where it can be, and
      * otherwise with the select list and the sort kept and the call written
      * as a window over every row, OVER (), one more column of a single row
@@ -2114,8 +2116,8 @@ final class Select extends BuilderWhere
      * written as a window, since the Expression may carry DISTINCT, which
      * neither server takes in a window call; it is read as below instead.
      * When its select list may fold its rows, as mayFoldRows() tells, the
-     * call still folds the rows the
-     * conditions match, as it does for such a statement left unsorted, since
+     * call still folds the rows the conditions match, as it does for such a
+     * statement left unsorted, since
      * the sort cannot change what it folds: the statement is first sent as
      * written with LIMIT 0, so the server refuses a sort or a select list it
      * refuses for execute() while reading no row and taking no lock, and the
