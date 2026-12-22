@@ -445,6 +445,23 @@ final class SelectSortedByAliasTest extends TestCase
         );
     }
 
+    public function testShortcutsLeaveTheBuildersSortAsWritten(): void
+    {
+        $aliased = $this->connection->select('id', ['score', 'k'])->from('users')->orderBy('k');
+        $aliased->value('id');
+        $aliased->sum('score');
+        $aliased->get();
+
+        $folding = $this->connection->select([Expression::count(), 'k'])->from('users')->orderBy('k');
+        $folding->sum('score');
+        $folding->get();
+
+        $sqls = $this->loggedSqls();
+
+        $this->assertSame('SELECT `id`, `score` AS `k` FROM `users` ORDER BY `k` ASC', $sqls[2]);
+        $this->assertSame('SELECT COUNT(*) AS `k` FROM `users` ORDER BY `k` ASC', $sqls[5]);
+    }
+
     public function testAggregateOfAFoldingStatementSortedByAColumnReadsAsBefore(): void
     {
         $select = $this->connection->select([Expression::count(), 'k'])->from('users')->orderBy('id');

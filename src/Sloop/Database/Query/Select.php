@@ -2001,18 +2001,19 @@ final class Select extends BuilderWhere
      * which shape is measured in the database guide.
      *
      * A statement neither grouped nor combined that is sorted by a name its
-     * select list gives, or by an expression, is read in one of three ways.
-     * When each name the sort names renames a plain column, no output name
-     * stands twice and nothing selects every column, the sort is rewritten to
-     * those columns and the select list is replaced as above. When its select
-     * list holds an aggregate or an Expression, or the total is taken over an
-     * Expression, which may carry DISTINCT that a window call cannot, it is
-     * sent twice: as written
-     * with LIMIT 0, so the server refuses what it refuses for execute(), and
-     * then as the total with the sort left out, which ConnectionManager::select()
-     * may send to a different server. Otherwise it keeps its select list and
-     * its sort and reads the total as a window over every row, OVER (), beside
-     * them. avg(), min() and max() read such a statement the same way.
+     * select list gives, or by an expression, is read in one of three ways,
+     * asked in this order. When its select list holds an aggregate or an
+     * Expression, it is sent twice: as written with LIMIT 0, so the server
+     * refuses what it refuses for execute(), and then as the total with the
+     * sort left out, which ConnectionManager::select() may send to a different
+     * server. Otherwise, when each name the sort names renames a plain column,
+     * no output name stands twice and nothing selects every column, the sort
+     * is rewritten to those columns and the select list is replaced as above.
+     * Otherwise it keeps its select list and its sort and reads the total as a
+     * window over every row, OVER (), beside them, except that a total taken
+     * over an Expression, which may carry DISTINCT that a window call cannot,
+     * is sent twice as above. avg(), min() and max() read such a statement the
+     * same way.
      *
      * @param  string|Expression                                   $column What to add up: a column name, or an expression to total
      * @return int|float|string|bool|DateTimeImmutable|Number|null The total, or null when nothing matched
