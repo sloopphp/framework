@@ -1749,7 +1749,7 @@ final class Select extends BuilderWhere
      * offset(1)->value('name') reads the second row's name.
      *
      * A statement whose sort names a name its select list gives, or is an
-     * Expression or a window call, cannot have its select list replaced alone,
+     * Expression or a window call while the select list gives one, cannot have its select list replaced alone,
      * as count() describes. When every name the sort names renames a plain
      * column, no output name stands twice and nothing selects every column,
      * those names are replaced in the sort by the columns they rename and the
@@ -2001,7 +2001,7 @@ final class Select extends BuilderWhere
      * which shape is measured in the database guide.
      *
      * A statement neither grouped nor combined that is sorted by a name its
-     * select list gives, or by an expression, is read in one of three ways,
+     * select list gives, or by an expression while the select list gives a name, is read in one of three ways,
      * asked in this order. When its select list holds an aggregate or an
      * Expression, it is sent twice: as written with LIMIT 0, so the server
      * refuses what it refuses for execute(), and then as the total with the
@@ -2105,7 +2105,7 @@ final class Select extends BuilderWhere
      * the first group would be read as the whole.
      *
      * A statement neither grouped nor combined whose sort names a name its
-     * select list gives, or is an Expression or a window call, is read as
+     * select list gives, or is an Expression or a window call while the select list gives one, is read as
      * value() reads it when its select list cannot fold its rows: with the
      * sort rewritten to the columns the names rename where it can be, and
      * otherwise with the select list and the sort kept and the call written

@@ -248,13 +248,31 @@ final class SelectSortedByAliasTest extends TransactionalIntegrationTestCase
 
     public function testAggregatesOfAStatementSelectingAnAggregateRefuseASortGetRefuses(): void
     {
-        $select = $this->connection->select([Expression::count(), 'k'])->from('users')->orderBy('nosuch');
+        // The sort is an expression, so the statement is checked as written with
+        // LIMIT 0 before the total is read without it: the check is what refuses.
+        $select = $this->connection->select([Expression::count(), 'k'])->from('users')->orderByRaw('nosuch + 0');
 
         $read = $this->assertThrows(QueryException::class, static fn (): array => $select->get());
 
         $this->assertSame(1054, $read->driverCode);
 
         $refused = $this->assertThrows(QueryException::class, static fn (): mixed => $select->sum('score'));
+
+        $this->assertSame(1054, $refused->driverCode);
+    }
+
+    public function testAggregateOfAnExpressionRefusesASortGetRefuses(): void
+    {
+        $select = $this->connection
+            ->select('id', [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('users')
+            ->orderByRaw('k + nosuch');
+
+        $read = $this->assertThrows(QueryException::class, static fn (): array => $select->get());
+
+        $this->assertSame(1054, $read->driverCode);
+
+        $refused = $this->assertThrows(QueryException::class, static fn (): mixed => $select->sum(Expression::of('DISTINCT score')));
 
         $this->assertSame(1054, $refused->driverCode);
     }
