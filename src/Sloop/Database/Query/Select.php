@@ -66,6 +66,38 @@ final class Select extends BuilderWhere
     private const string COUNT_ALIAS = 'sloop_count';
 
     /**
+     * Name under which value() and pluck() read their column beside a select list they keep.
+     *
+     * Written after every column of the statement, for the reason COUNT_ALIAS
+     * gives. A plain column added under a name the select list already gives
+     * leaves a sort by that name ambiguous on both servers, so when one does,
+     * nameBesideSelectList() picks a free name instead.
+     *
+     * @var string
+     */
+    private const string VALUE_ALIAS = 'sloop_value';
+
+    /**
+     * Name under which pluck() reads its key column beside a select list it keeps.
+     *
+     * Written after every column of the statement, and renamed when the select
+     * list gives the name already, as VALUE_ALIAS is.
+     *
+     * @var string
+     */
+    private const string KEY_ALIAS = 'sloop_key';
+
+    /**
+     * Name under which an aggregate is read beside a select list it keeps.
+     *
+     * Written after every column of the statement, for the reason COUNT_ALIAS
+     * gives.
+     *
+     * @var string
+     */
+    private const string AGGREGATE_ALIAS = 'sloop_aggregate';
+
+    /**
      * Columns to select; empty selects every column.
      *
      * A column paired with a name to return it under arrives here as the one
@@ -1718,6 +1750,21 @@ final class Select extends BuilderWhere
      * limit is narrowed to one row and the offset is kept, so
      * offset(1)->value('name') reads the second row's name.
      *
+     * A statement whose sort names a name its select list gives, or is an
+     * Expression or a window call while the select list gives one, cannot
+     * have its select list replaced alone, as count() describes. When every
+     * name the sort names renames a plain column, no output name stands twice
+     * and nothing selects every column, those names are replaced in the sort
+     * by the columns they rename and the select list is replaced as above.
+     * Otherwise the select list and the sort are kept and the column is read
+     * as one more column after them, so the rest of the row is sent too, and
+     * the server judges the sort as it judges it for execute(). A select list
+     * holding an aggregate or an Expression is kept the same way whenever the
+     * sort names one of its names or is an Expression or a window call, though
+     * the column read beside an aggregate is no longer one execute() would read:
+     * under ONLY_FULL_GROUP_BY the server refuses it, and otherwise it answers
+     * with the column of one of the matched rows.
+     *
      * @param  string                                              $column Column to read
      * @return int|float|string|bool|DateTimeImmutable|Number|null Its value, or null when nothing matched
      * @throws LogicException                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement is combined with others and a column is named with its table
@@ -1731,7 +1778,16 @@ final class Select extends BuilderWhere
     {
         $this->requireReadableFromOutside('value', $column, false);
 
-        $row = $this->runReading([$column], 1, $this->offset)->first();
+        $replaceable = $this->replaceableBesideSort();
+
+        if ($replaceable === null) {
+            $alias = $this->nameBesideSelectList(self::VALUE_ALIAS);
+            $kept  = $this->runReading([...$this->columns, new SelectedColumn($column, $alias)], 1, $this->offset)->first();
+
+            return $kept === null ? null : ($kept[$alias] ?? null);
+        }
+
+        $row = $replaceable->runReading([$column], 1, $this->offset)->first();
 
         // The select list held one column, so the row holds one value. Reading
         // it by position rather than by name keeps this working for a column
@@ -1947,6 +2003,22 @@ final class Select extends BuilderWhere
      * type is known, and answers with a float. What each server returns for
      * which shape is measured in the database guide.
      *
+     * A statement neither grouped nor combined that is sorted by a name its
+     * select list gives, or by an expression while the select list gives a
+     * name, is read in one of three ways, asked in this order. When its select
+     * list holds an aggregate or an Expression, it is sent twice: as written
+     * with LIMIT 0, so the server refuses what it refuses for execute(), and
+     * then as the total with the sort left out, which
+     * ConnectionManager::select() may send to a different server. Otherwise,
+     * when each name the sort names renames a plain column, no output name
+     * stands twice and nothing selects every column, the sort is rewritten to
+     * those columns and the select list is replaced as above. Otherwise it
+     * keeps its select list and its sort and reads the total as a window over
+     * every row, OVER (), beside them, except that a total taken over an
+     * Expression, which may carry DISTINCT that a window call cannot, is sent
+     * twice as above. avg(), min() and max() read such a statement the same
+     * way.
+     *
      * @param  string|Expression                                   $column What to add up: a column name, or an expression to total
      * @return int|float|string|bool|DateTimeImmutable|Number|null The total, or null when nothing matched
      * @throws LogicException                                      When no table has been named, a group of conditions, of ON conditions or of HAVING conditions was left open, a join carries no ON condition or goes by a name both servers are certain to refuse, an offset has no limit, the set of an IN test carries a limit, a union holds a lock, a sort or a WITH clause it cannot carry, a statement named in a WITH clause carries one of its own, a window's RANGE frame has an offset without exactly one sort term, a statement nested in this one is refused for one of these, or the statement groups its rows or is combined with others and the column is named with its table
@@ -2036,6 +2108,27 @@ final class Select extends BuilderWhere
      * the GROUP BY, the call would be taken once per group, and the value for
      * the first group would be read as the whole.
      *
+     * A statement neither grouped nor combined whose sort names a name its
+     * select list gives, or is an Expression or a window call while the
+     * select list gives one, is read as value() reads it when its select list
+     * cannot fold its rows: with the sort rewritten to the columns the names
+     * rename where it can be, and otherwise with the select list and the sort
+     * kept and the call written as a window over every row, OVER (), one more
+     * column of a single row read, null when no row comes back. A call over
+     * an Expression is not written as a window, since the Expression may
+     * carry DISTINCT, which neither server takes in a window call; it is read
+     * as below instead. When its select list may fold its rows, as
+     * mayFoldRows() tells, the call still folds the rows the conditions
+     * match, as it does for such a statement left unsorted, since the sort
+     * cannot change what it folds: the statement is first sent as written
+     * with LIMIT 0, so the server refuses a sort or a select list it refuses
+     * for execute() while reading no row and taking no lock, and the call is
+     * then read with the sort left out. That makes two statements, which
+     * ConnectionManager::select() may send to different servers. An error the
+     * server raises only once it reads a row, such as a subquery in the
+     * select list returning two rows, is not seen this way, as it is not for
+     * an unsorted statement either.
+     *
      * The lock is left alone. Under NOWAIT an aggregate reports the failure
      * rather than answering short — that swallowing is COUNT keeping its own
      * tally, as requireCountableLock() describes — so there is nothing here to
@@ -2069,7 +2162,19 @@ final class Select extends BuilderWhere
             ? Expression::of($function . '(' . $column->sql() . ')', $column->bindings())
             : Expression::of($function . '(' . $this->grammar->quoteIdentifier($column) . ')');
 
-        $row = $this->runReading([$call], null, null, overGroups: true)->first();
+        if ($this->foldsAndSortsBySelectedName()) {
+            return $this->aggregateLeavingSortOut($call);
+        }
+
+        $replaceable = $this->replaceableBesideSort();
+
+        if ($replaceable === null) {
+            // What an Expression holds is not read, and a window call cannot
+            // carry DISTINCT on either server, so only a column is written as one.
+            return $column instanceof Expression ? $this->aggregateLeavingSortOut($call) : $this->aggregateBesideSelectList($call);
+        }
+
+        $row = $replaceable->runReading([$call], null, null, overGroups: true)->first();
 
         // The select list held one call, so the row holds one value. Reading it
         // by position rather than by name keeps this working for a call written
@@ -2078,12 +2183,65 @@ final class Select extends BuilderWhere
     }
 
     /**
+     * Run an aggregate call over the matched rows of a statement whose select list may fold them, with the sort left out.
+     *
+     * The statement is sent as written with LIMIT 0 first, so the server
+     * judges its sort and select list as it does for execute() while reading
+     * no row and taking no lock; aggregate() says why the call is then read
+     * without the sort.
+     *
+     * @param  Expression                                          $call Aggregate call to read
+     * @return int|float|string|bool|DateTimeImmutable|Number|null Value the call produced, or null when nothing matched
+     * @throws LogicException                                      When the statement is refused before it is sent, as runReading() describes
+     * @throws InvalidArgumentException                            When an identifier is malformed
+     * @throws DatabaseConfigException                             When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                         When the connection cannot be obtained
+     * @throws DatabaseException                                   When the statement fails
+     * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
+     */
+    private function aggregateLeavingSortOut(Expression $call): int|float|string|bool|DateTimeImmutable|Number|null
+    {
+        $this->runReading(null, 0, null);
+
+        $unsorted         = clone $this;
+        $unsorted->orders = [];
+
+        return array_values($unsorted->runReading([$call], null, null)->first() ?? [])[0] ?? null;
+    }
+
+    /**
+     * Run an aggregate call as a window beside the select list and the sort it keeps.
+     *
+     * The call is written as one more column, OVER (), so every row the
+     * conditions match is folded whatever the sort, and one row is read.
+     *
+     * @param  Expression                                          $call Aggregate call to read
+     * @return int|float|string|bool|DateTimeImmutable|Number|null Value the call produced, or null when nothing matched
+     * @throws LogicException                                      When the statement is refused before it is sent, as runReading() describes
+     * @throws InvalidArgumentException                            When an identifier or a name is malformed
+     * @throws DatabaseConfigException                             When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                         When the connection cannot be obtained
+     * @throws DatabaseException                                   When the statement fails
+     * @throws UnexpectedValueException                            When the driver returns a value outside the types it contracts to
+     */
+    private function aggregateBesideSelectList(Expression $call): int|float|string|bool|DateTimeImmutable|Number|null
+    {
+        $window = new SelectedColumn(Expression::of($call->sql() . ' OVER ()', $call->bindings()), self::AGGREGATE_ALIAS);
+        $kept   = $this->runReading([...$this->columns, $window], 1, null)->first();
+
+        return $kept === null ? null : ($kept[self::AGGREGATE_ALIAS] ?? null);
+    }
+
+    /**
      * Read one column across every matching row.
      *
      * With a key column, the two columns are read together and the first keys
      * the second; later rows overwrite earlier ones on a repeated key, as
      * Result::toMap() does. The select list is replaced by the columns named
-     * here, so a builder that names other columns does not send them.
+     * here, so a builder that names other columns does not send them, except
+     * for a statement whose sort needs its select list: that one is read as
+     * value() describes, with the select list and the sort kept and the
+     * columns named here read after them, so every column is sent.
      *
      * @param  string                                                                $valueColumn Column whose values are returned
      * @param  string|null                                                           $keyColumn   Column whose values key them, or null for a list
@@ -2103,12 +2261,9 @@ final class Select extends BuilderWhere
             $this->requireReadableFromOutside('pluck', $keyColumn, false);
         }
 
-        $columns = $keyColumn === null ? [$valueColumn] : [$keyColumn, $valueColumn];
-        $rows    = $this->runReading($columns, $this->limit, $this->offset)->asArray();
-
         $plucked = [];
 
-        foreach ($rows as $row) {
+        foreach ($this->pluckedRows($valueColumn, $keyColumn) as $row) {
             // Read by position for the same reason value() does: a column
             // written as `users`.`name` comes back keyed as name.
             $values = array_values($row);
@@ -2140,6 +2295,50 @@ final class Select extends BuilderWhere
         }
 
         return $plucked;
+    }
+
+    /**
+     * Read the rows pluck() takes its values from: the key column first when there is one, then the value column.
+     *
+     * The select list is replaced by the two columns, or, when the sort needs
+     * the select list, as replaceableBesideSort() tells, kept with the two
+     * columns read after it under names of their own and taken back out by
+     * those names.
+     *
+     * @param  string                                                                      $valueColumn Column whose values are returned
+     * @param  string|null                                                                 $keyColumn   Column whose values key them, or null for a list
+     * @return list<array<array-key, int|float|string|bool|DateTimeImmutable|Number|null>> Rows holding the key, if any, and then the value
+     * @throws LogicException                                                              When the statement is refused before it is sent, as runReading() describes
+     * @throws InvalidArgumentException                                                    When an identifier or a name is malformed
+     * @throws DatabaseConfigException                                                     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConnectionException                                                 When the connection cannot be obtained
+     * @throws DatabaseException                                                           When the statement fails
+     * @throws UnexpectedValueException                                                    When the driver returns a value outside the types it contracts to
+     */
+    private function pluckedRows(string $valueColumn, ?string $keyColumn): array
+    {
+        $replaceable = $this->replaceableBesideSort();
+
+        if ($replaceable !== null) {
+            $columns = $keyColumn === null ? [$valueColumn] : [$keyColumn, $valueColumn];
+
+            return $replaceable->runReading($columns, $this->limit, $this->offset)->asArray();
+        }
+
+        $valueAlias = $this->nameBesideSelectList(self::VALUE_ALIAS);
+        $keyAlias   = $this->nameBesideSelectList(self::KEY_ALIAS);
+        $read       = $keyColumn === null
+            ? [new SelectedColumn($valueColumn, $valueAlias)]
+            : [new SelectedColumn($keyColumn, $keyAlias), new SelectedColumn($valueColumn, $valueAlias)];
+        $rows       = [];
+
+        foreach ($this->runReading([...$this->columns, ...$read], $this->limit, $this->offset)->asArray() as $kept) {
+            $rows[] = $keyColumn === null
+                ? [$kept[$valueAlias] ?? null]
+                : [$kept[$keyAlias] ?? null, $kept[$valueAlias] ?? null];
+        }
+
+        return $rows;
     }
 
     /**
@@ -2616,6 +2815,65 @@ final class Select extends BuilderWhere
             return false;
         }
 
+        return $this->sortNamesSelection();
+    }
+
+    /**
+     * Tell whether this statement's select list may fold its rows and its sort names a name that list gives.
+     *
+     * The counterpart of sortsBySelectedName() for the statements it leaves
+     * out because mayFoldRows() holds. count() and exists() read those as a
+     * table of their own; the shortcuts that read a column, which may be one
+     * the select list does not give, are asked about them here.
+     *
+     * @return bool True when the select list may fold its rows, nothing groups or combines them, and a sort term names one of its names or is an expression
+     */
+    private function foldsAndSortsBySelectedName(): bool
+    {
+        return $this->unions === [] && $this->mayFoldRows() && $this->sortNamesSelection();
+    }
+
+    /**
+     * Pick the statement whose select list a shortcut reading one column may replace.
+     *
+     * A statement neither of sortsBySelectedName() and
+     * foldsAndSortsBySelectedName() asks about is that statement as it is.
+     * One whose sort sortWithColumnsForAliases() can rewrite is a copy with
+     * the sort rewritten. Any other needs its select list to explain its
+     * sort, so there is none, and the shortcut keeps the list.
+     *
+     * @return static|null              The statement to read with the select list replaced, or null when the select list has to stay
+     * @throws InvalidArgumentException When a column name in the select list is malformed
+     */
+    private function replaceableBesideSort(): ?static
+    {
+        if ($this->foldsAndSortsBySelectedName()) {
+            return null;
+        }
+
+        if (!$this->sortsBySelectedName()) {
+            return $this;
+        }
+
+        $orders = $this->sortWithColumnsForAliases();
+
+        if ($orders === null) {
+            return null;
+        }
+
+        $rewritten         = clone $this;
+        $rewritten->orders = $orders;
+
+        return $rewritten;
+    }
+
+    /**
+     * Tell whether a sort term names a name the select list gives, or is an expression.
+     *
+     * @return bool True when the select list gives a name and a sort term names one of them or is an expression
+     */
+    private function sortNamesSelection(): bool
+    {
         $aliases = $this->selectedAliases();
 
         if ($aliases === []) {
@@ -2705,6 +2963,49 @@ final class Select extends BuilderWhere
         }
 
         return true;
+    }
+
+    /**
+     * Pick a name for a column a shortcut adds after the select list, one the select list does not already give.
+     *
+     * A sort naming a name the select list gives would find two columns
+     * under it once the added column took the same name, and both servers
+     * refuse that as ambiguous where execute() runs. So the name is the one
+     * asked for when no column of the select list comes back under it, and
+     * otherwise that name with the first free number appended. Names are
+     * compared without regard to case. Only names a column alias or a column
+     * written as a string gives are seen: names a column written as `*` or
+     * `t.*` brings cannot be told without the table, and the name an
+     * Expression or a call selected without an alias comes back under is not
+     * read, so a column of the same name from either is not seen here.
+     *
+     * @param  string                   $name Name the shortcut would use
+     * @return string                   A name no aliased or string column of the select list comes back under
+     * @throws InvalidArgumentException When a column name in the select list is malformed
+     */
+    private function nameBesideSelectList(string $name): string
+    {
+        $taken = [];
+
+        foreach ($this->columns as $column) {
+            $given = match (true) {
+                $column instanceof SelectedColumn => $column->alias,
+                \is_string($column)               => self::lastSegment($column),
+                default                           => null,
+            };
+
+            if ($given !== null) {
+                $taken[self::nameKey($given)] = $given;
+            }
+        }
+
+        $free = $name;
+
+        for ($suffix = 2; isset($taken[self::nameKey($free)]); $suffix++) {
+            $free = $name . '_' . $suffix;
+        }
+
+        return $free;
     }
 
     /**

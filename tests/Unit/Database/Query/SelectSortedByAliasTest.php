@@ -56,6 +56,22 @@ final class SelectSortedByAliasTest extends TestCase
         return $sql;
     }
 
+    /**
+     * @return list<string>
+     */
+    private function loggedSqls(): array
+    {
+        $sqls = [];
+
+        foreach ($this->handler->getRecords() as $record) {
+            $sql = $record->context['sql'] ?? null;
+            $this->assertIsString($sql);
+            $sqls[] = $sql;
+        }
+
+        return $sqls;
+    }
+
     private function compiledCount(Select $select): string
     {
         // SQLite refuses neither shape, so running it says which one was written.
@@ -359,6 +375,192 @@ final class SelectSortedByAliasTest extends TestCase
             $this->loggedSql(),
         );
         $this->assertTrue($select->doesntExist());
+    }
+
+    public function testAggregateSortedByAColumnAliasSortsByTheColumnItNames(): void
+    {
+        $select = $this->connection->select('id', ['score', 'k'])->from('users')->orderBy('k', 'DESC');
+
+        $this->assertSame(60, $select->sum('score'));
+        $this->assertSame(['SELECT SUM(`score`) FROM `users` ORDER BY `score` DESC'], $this->loggedSqls());
+    }
+
+    public function testAggregateSortedByAWindowAliasReadsTheCallAsAWindowBesideTheRows(): void
+    {
+        $select = $this->connection
+            ->select('id', [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('users')
+            ->orderBy('k');
+
+        $this->assertSame(10, $select->min('score'));
+        $this->assertSame(
+            [
+                'SELECT `id`, ROW_NUMBER() OVER (ORDER BY `score` ASC) AS `k`, MIN(`score`) OVER () AS `sloop_aggregate`'
+                    . ' FROM `users` ORDER BY `k` ASC LIMIT 1',
+            ],
+            $this->loggedSqls(),
+        );
+    }
+
+    public function testAggregateSortedByAWindowAliasReadsNullWhenNothingMatches(): void
+    {
+        $select = $this->connection
+            ->select('id', [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('users')
+            ->where('id', 0)
+            ->orderBy('k');
+
+        $this->assertNull($select->max('score'));
+    }
+
+    public function testAggregateOfAFoldingStatementSortedByItsNameChecksTheStatementThenFoldsTheMatchedRows(): void
+    {
+        $select = $this->connection->select([Expression::count(), 'k'])->from('users')->where('id', '>', 1)->orderBy('k');
+
+        $this->assertSame(30, $select->sum('score'));
+        $this->assertSame(
+            [
+                'SELECT COUNT(*) AS `k` FROM `users` WHERE `id` > ? ORDER BY `k` ASC LIMIT 0',
+                'SELECT SUM(`score`) FROM `users` WHERE `id` > ?',
+            ],
+            $this->loggedSqls(),
+        );
+    }
+
+    public function testAggregateOfAnExpressionSortedByAWindowAliasChecksTheStatementThenFoldsTheMatchedRows(): void
+    {
+        $select = $this->connection
+            ->select('id', [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('users')
+            ->where('id', '>', 1)
+            ->orderBy('k');
+
+        $this->assertSame(90, $select->sum(Expression::of('score * ?', [3])));
+        $this->assertSame(
+            [
+                'SELECT `id`, ROW_NUMBER() OVER (ORDER BY `score` ASC) AS `k` FROM `users` WHERE `id` > ? ORDER BY `k` ASC LIMIT 0',
+                'SELECT SUM(score * ?) FROM `users` WHERE `id` > ?',
+            ],
+            $this->loggedSqls(),
+        );
+    }
+
+    public function testAddedColumnsTakeANameTheSelectListDoesNotGive(): void
+    {
+        $select = $this->connection
+            ->select('id', ['score', 'SLOOP_VALUE'], ['name', 'sloop_value_2'], ['id', 'sloop_key'], [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('users')
+            ->orderBy('k');
+
+        $select->pluck('id', 'name');
+
+        $this->assertStringContainsString('`name` AS `sloop_key_2`, `id` AS `sloop_value_3`', $this->loggedSqls()[0]);
+    }
+
+    public function testAddedColumnsTakeANameATableColumnOfTheSelectListDoesNotGive(): void
+    {
+        $this->connection->statement('CREATE TABLE things (id INTEGER PRIMARY KEY, sloop_value TEXT NOT NULL, score INTEGER NOT NULL)');
+        $this->connection->statement("INSERT INTO things (id, sloop_value, score) VALUES (1, 'x', 20), (2, 'y', 10)");
+        $this->handler->clear();
+
+        $select = $this->connection
+            ->select('id', 'things.sloop_value', Expression::rowNumber()->over()->orderBy('score'), [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('things')
+            ->orderBy('k');
+
+        $this->assertSame([2, 1], $select->pluck('id'));
+        $this->assertStringContainsString('`id` AS `sloop_value_2`', $this->loggedSqls()[0]);
+    }
+
+    public function testShortcutsLeaveTheBuildersSortAsWritten(): void
+    {
+        $aliased = $this->connection->select('id', ['score', 'k'])->from('users')->orderBy('k');
+        $aliased->value('id');
+        $aliased->sum('score');
+        $aliased->get();
+
+        $folding = $this->connection->select([Expression::count(), 'k'])->from('users')->orderBy('k');
+        $folding->sum('score');
+        $folding->get();
+
+        $sqls = $this->loggedSqls();
+
+        $this->assertSame('SELECT `id`, `score` AS `k` FROM `users` ORDER BY `k` ASC', $sqls[2]);
+        $this->assertSame('SELECT COUNT(*) AS `k` FROM `users` ORDER BY `k` ASC', $sqls[5]);
+    }
+
+    public function testAggregateOfAFoldingStatementSortedByAColumnReadsAsBefore(): void
+    {
+        $select = $this->connection->select([Expression::count(), 'k'])->from('users')->orderBy('id');
+
+        $this->assertSame(60, $select->sum('score'));
+        $this->assertSame(['SELECT SUM(`score`) FROM `users` ORDER BY `id` ASC'], $this->loggedSqls());
+    }
+
+    public function testValueAndPluckSortedByAColumnAliasSortByTheColumnItNames(): void
+    {
+        $select = $this->connection->select('id', ['score', 'k'])->from('users')->orderBy('k');
+
+        $this->assertSame(2, $select->value('id'));
+        $this->assertSame([2, 3, 1], $select->pluck('id'));
+        $this->assertSame(
+            [
+                'SELECT `id` FROM `users` ORDER BY `score` ASC LIMIT 1',
+                'SELECT `id` FROM `users` ORDER BY `score` ASC',
+            ],
+            $this->loggedSqls(),
+        );
+    }
+
+    public function testValueAndPluckSortedByAWindowAliasReadTheColumnsBesideTheRows(): void
+    {
+        $select = $this->connection
+            ->select('id', [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('users')
+            ->orderBy('k')
+            ->limit(2)
+            ->offset(1);
+
+        $this->assertSame('carol', $select->value('name'));
+        $this->assertSame(['carol' => 3, 'alice' => 1], $select->pluck('id', 'name'));
+        $this->assertSame(
+            [
+                'SELECT `id`, ROW_NUMBER() OVER (ORDER BY `score` ASC) AS `k`, `name` AS `sloop_value`'
+                    . ' FROM `users` ORDER BY `k` ASC LIMIT 1 OFFSET 1',
+                'SELECT `id`, ROW_NUMBER() OVER (ORDER BY `score` ASC) AS `k`, `name` AS `sloop_key`, `id` AS `sloop_value`'
+                    . ' FROM `users` ORDER BY `k` ASC LIMIT 2 OFFSET 1',
+            ],
+            $this->loggedSqls(),
+        );
+    }
+
+    public function testPluckSortedByAWindowAliasListsTheColumnBesideTheRows(): void
+    {
+        $select = $this->connection
+            ->select('id', [Expression::rowNumber()->over()->orderBy('score'), 'k'])
+            ->from('users')
+            ->orderBy('k');
+
+        $this->assertSame(['bob', 'carol', 'alice'], $select->pluck('name'));
+        $this->assertSame(
+            [
+                'SELECT `id`, ROW_NUMBER() OVER (ORDER BY `score` ASC) AS `k`, `name` AS `sloop_value`'
+                    . ' FROM `users` ORDER BY `k` ASC',
+            ],
+            $this->loggedSqls(),
+        );
+    }
+
+    public function testValueOfAFoldingStatementSortedByItsNameReadsTheColumnBesideTheRow(): void
+    {
+        $select = $this->connection->select([Expression::count(), 'k'])->from('users')->orderBy('k');
+
+        $select->value('id');
+
+        $this->assertSame(
+            ['SELECT COUNT(*) AS `k`, `id` AS `sloop_value` FROM `users` ORDER BY `k` ASC LIMIT 1'],
+            $this->loggedSqls(),
+        );
     }
 
     public function testExistsWithAnAliasNotSortedByAsksForAConstantRow(): void

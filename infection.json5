@@ -238,7 +238,7 @@
                 "Sloop\\Database\\Connection::setCastMode::578",
                 "Sloop\\Database\\Connection::query::743",
                 "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::732",
-                "Sloop\\Database\\Query\\Select::castMode::931"
+                "Sloop\\Database\\Query\\Select::castMode::963"
             ]
         },
         "LogicalAnd": {
@@ -564,13 +564,13 @@
                 // own", which is what a second caller would need.
                 // Pinned to the line: the GroupBoundary list above it is killed
                 // by the same mutator.
-                "Sloop\\Database\\Query\\Select::compileReading::1263",
+                "Sloop\\Database\\Query\\Select::compileReading::1295",
                 // Select::compileOverUnion extends the same list for the same
                 // caller, reading a combined statement: chunkById() refuses a
                 // sort before it gets here, so the list is empty there too.
                 // Pinned to the line: the condition list beside it is killed
                 // by the same mutator.
-                "Sloop\\Database\\Query\\Select::compileOverUnion::1379"
+                "Sloop\\Database\\Query\\Select::compileOverUnion::1411"
             ]
         }
     },
