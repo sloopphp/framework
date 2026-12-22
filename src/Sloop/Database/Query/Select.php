@@ -2003,18 +2003,18 @@ final class Select extends BuilderWhere
      * A statement neither grouped nor combined that is sorted by a name its
      * select list gives, or by an expression while the select list gives a
      * name, is read in one of three ways, asked in this order. When its select
-     * list holds an aggregate or an
-     * Expression, it is sent twice: as written with LIMIT 0, so the server
-     * refuses what it refuses for execute(), and then as the total with the
-     * sort left out, which ConnectionManager::select() may send to a different
-     * server. Otherwise, when each name the sort names renames a plain column,
-     * no output name stands twice and nothing selects every column, the sort
-     * is rewritten to those columns and the select list is replaced as above.
-     * Otherwise it keeps its select list and its sort and reads the total as a
-     * window over every row, OVER (), beside them, except that a total taken
-     * over an Expression, which may carry DISTINCT that a window call cannot,
-     * is sent twice as above. avg(), min() and max() read such a statement the
-     * same way.
+     * list holds an aggregate or an Expression, it is sent twice: as written
+     * with LIMIT 0, so the server refuses what it refuses for execute(), and
+     * then as the total with the sort left out, which
+     * ConnectionManager::select() may send to a different server. Otherwise,
+     * when each name the sort names renames a plain column, no output name
+     * stands twice and nothing selects every column, the sort is rewritten to
+     * those columns and the select list is replaced as above. Otherwise it
+     * keeps its select list and its sort and reads the total as a window over
+     * every row, OVER (), beside them, except that a total taken over an
+     * Expression, which may carry DISTINCT that a window call cannot, is sent
+     * twice as above. avg(), min() and max() read such a statement the same
+     * way.
      *
      * @param  string|Expression                                   $column What to add up: a column name, or an expression to total
      * @return int|float|string|bool|DateTimeImmutable|Number|null The total, or null when nothing matched
@@ -2108,24 +2108,23 @@ final class Select extends BuilderWhere
      * A statement neither grouped nor combined whose sort names a name its
      * select list gives, or is an Expression or a window call while the
      * select list gives one, is read as value() reads it when its select list
-     * cannot fold its rows: with the
-     * sort rewritten to the columns the names rename where it can be, and
-     * otherwise with the select list and the sort kept and the call written
-     * as a window over every row, OVER (), one more column of a single row
-     * read, null when no row comes back. A call over an Expression is not
-     * written as a window, since the Expression may carry DISTINCT, which
-     * neither server takes in a window call; it is read as below instead.
-     * When its select list may fold its rows, as mayFoldRows() tells, the
-     * call still folds the rows the conditions match, as it does for such a
-     * statement left unsorted, since
-     * the sort cannot change what it folds: the statement is first sent as
-     * written with LIMIT 0, so the server refuses a sort or a select list it
-     * refuses for execute() while reading no row and taking no lock, and the
-     * call is then read with the sort left out. That makes two statements,
-     * which ConnectionManager::select() may send to different servers. An
-     * error the server raises only once it reads a row, such as a subquery in
-     * the select list returning two rows, is not seen this way, as it is not
-     * for an unsorted statement either.
+     * cannot fold its rows: with the sort rewritten to the columns the names
+     * rename where it can be, and otherwise with the select list and the sort
+     * kept and the call written as a window over every row, OVER (), one more
+     * column of a single row read, null when no row comes back. A call over
+     * an Expression is not written as a window, since the Expression may
+     * carry DISTINCT, which neither server takes in a window call; it is read
+     * as below instead. When its select list may fold its rows, as
+     * mayFoldRows() tells, the call still folds the rows the conditions
+     * match, as it does for such a statement left unsorted, since the sort
+     * cannot change what it folds: the statement is first sent as written
+     * with LIMIT 0, so the server refuses a sort or a select list it refuses
+     * for execute() while reading no row and taking no lock, and the call is
+     * then read with the sort left out. That makes two statements, which
+     * ConnectionManager::select() may send to different servers. An error the
+     * server raises only once it reads a row, such as a subquery in the
+     * select list returning two rows, is not seen this way, as it is not for
+     * an unsorted statement either.
      *
      * The lock is left alone. Under NOWAIT an aggregate reports the failure
      * rather than answering short — that swallowing is COUNT keeping its own
