@@ -229,6 +229,22 @@ final class SelectSortedByAliasTest extends TransactionalIntegrationTestCase
         $this->assertSame(3, $select->max('id'));
     }
 
+    public function testShortcutsAgreeWithGetWhenSortedByACallerColumnNamedLikeTheirOwn(): void
+    {
+        foreach (['sloop_value', 'sloop_key', 'sloop_aggregate'] as $alias) {
+            $select = $this->connection
+                ->select('id', [Expression::rowNumber()->over()->orderBy('score'), $alias])
+                ->from('users')
+                ->orderBy($alias);
+
+            $this->assertSame([2, 3, 1], array_column($select->get(), 'id'), $alias);
+            $this->assertSame(2, $select->value('id'), $alias);
+            $this->assertSame([2, 3, 1], $select->pluck('id'), $alias);
+            $this->assertSame([2 => 'bob', 3 => 'carol', 1 => 'alice'], $select->pluck('name', 'id'), $alias);
+            $this->assertSame('60', $select->sum('score'), $alias);
+        }
+    }
+
     public function testAggregatesOfAStatementSelectingAnAggregateFoldTheMatchedRowsWhenSortedByItsName(): void
     {
         // D82: a statement whose select list folds its rows keeps today's reading,
