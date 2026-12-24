@@ -12,8 +12,9 @@
 # Enabled per clone with `git config core.hooksPath .githooks` (SETUP.md). The
 # setting is shared by every worktree of the clone.
 #
-# Exit code: gitleaks' own, 1 when a secret is found. 0 when gitleaks is not
-# installed, matching the quality gate, which skips it in that case too.
+# Exit code: 1 when a secret is found or gitleaks could not read the changes.
+# 0 when gitleaks is not installed, matching the quality gate, which skips it in
+# that case too.
 
 set -uo pipefail
 
@@ -23,14 +24,18 @@ if ! command -v gitleaks > /dev/null 2>&1; then
     exit 0
 fi
 
-# gitleaks cannot read a diff with colors, and reports no leaks. These win over
-# the configuration of the user, once what `git -c` passes on is gone.
-unset GIT_CONFIG_PARAMETERS
-export GIT_CONFIG_COUNT=2
-export GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=false
-export GIT_CONFIG_KEY_1=color.diff GIT_CONFIG_VALUE_1=false
+# gitleaks cannot read a diff with colors, and reports no leaks. Run as an alias
+# so that the git it starts gets these last, after what the user has set.
+output=$(git -c color.ui=false -c color.diff=false \
+    -c alias.scan='!gitleaks git --staged --no-banner --no-color --redact --verbose' scan 2>&1)
+status=$?
+printf '%s\n' "$output" >&2
 
-# gitleaks reports no leaks when the git it runs fails.
-git diff --staged > /dev/null || exit 1
+# gitleaks reports no leaks, with exit code 0, when the git it runs fails or
+# warns. Only its log tells.
+if [ "$status" -eq 0 ] && grep -q ' ERR ' <<< "$output"; then
+    echo 'pre-commit: gitleaks could not read the staged changes, see ERR above.' >&2
+    exit 1
+fi
 
-exec gitleaks git --staged --no-banner --redact --verbose
+exit "$status"
