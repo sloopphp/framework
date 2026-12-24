@@ -248,7 +248,7 @@ jobs:
       # git mode, not dir: the working tree on a runner includes vendor/ and
       # tool caches, whose contents match the generic patterns by chance.
       - name: Scan commits for secrets
-        run: '"${RUNNER_TEMP}/gitleaks" git --no-banner --redact .'
+        run: PATH="${RUNNER_TEMP}:${PATH}" .claude/scan-history-for-secrets.sh
 
   commit-messages:
     name: Commit Messages
