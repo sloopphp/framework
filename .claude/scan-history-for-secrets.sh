@@ -3,13 +3,21 @@
 # Scan every commit for secrets. The quality gate and CI both run this, so that
 # they judge the scan the same way.
 #
-# Exit code: 0 only when gitleaks read the whole history and found nothing.
+# Exit code: 0 only when gitleaks read the history and found nothing. It does
+# not read commit messages, files in UTF-16, archives, names that end with a
+# backslash, and files that it skips by name, such as images. A configuration, an
+# ignore file or a gitleaks:allow comment in the repository can turn it off, and
+# shows in the diff of the change.
 
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 
-output=$(gitleaks git --no-banner --no-color --redact . 2>&1)
+# By default git leaves out what only a merge commit adds, and the content of
+# files that .gitattributes or a NUL byte make binary. gitleaks skips some files
+# by name, so a rename has to show the whole file under its new one.
+output=$(gitleaks git --no-banner --no-color --redact \
+    --log-opts='--all --root --diff-merges=separate --text --no-textconv --no-renames' . 2>&1)
 status=$?
 printf '%s\n' "$output"
 [ "$status" -eq 0 ] || exit "$status"
