@@ -23,4 +23,14 @@ if ! command -v gitleaks > /dev/null 2>&1; then
     exit 0
 fi
 
+# gitleaks cannot read a diff with colors, and reports no leaks. These win over
+# the configuration of the user, once what `git -c` passes on is gone.
+unset GIT_CONFIG_PARAMETERS
+export GIT_CONFIG_COUNT=2
+export GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=false
+export GIT_CONFIG_KEY_1=color.diff GIT_CONFIG_VALUE_1=false
+
+# gitleaks reports no leaks when the git it runs fails.
+git diff --staged > /dev/null || exit 1
+
 exec gitleaks git --staged --no-banner --redact --verbose
