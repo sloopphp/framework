@@ -25,9 +25,11 @@ if ! command -v gitleaks > /dev/null 2>&1; then
 fi
 
 # gitleaks cannot read a diff with colors, and reports no leaks. Run as an alias
-# so that the git it starts gets these last, after what the user has set.
+# so that the git it starts gets these last, after what the user has set. The
+# name is long because git prefers a git-<name> on PATH to an alias.
 output=$(git -c color.ui=false -c color.diff=false \
-    -c alias.scan='!gitleaks git --staged --no-banner --no-color --redact --verbose' scan 2>&1)
+    -c alias.sloop-scan-staged-secrets='!gitleaks git --staged --no-banner --no-color --redact --verbose' \
+    sloop-scan-staged-secrets 2>&1)
 status=$?
 printf '%s\n' "$output" >&2
 
