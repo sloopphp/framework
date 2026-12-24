@@ -3,11 +3,13 @@
 # Scan every commit for secrets. The quality gate and CI both run this, so that
 # they judge the scan the same way.
 #
-# Exit code: 0 only when gitleaks read the history and found nothing. It does
-# not read commit messages, files in UTF-16, archives, and files that it skips by
-# name, such as images. A configuration or an ignore file in the repository can
-# turn it off, and shows in the diff of the change. A gitleaks:allow comment does
-# not count: it would work even after a later commit has removed it.
+# Exit code: 0 when gitleaks found nothing in the lines that each commit adds. It
+# does not find every secret. Among those it misses are secrets that are put
+# together over several commits, and secrets in messages, in file names, in
+# files that are compressed or in UTF-16, and in files that it skips by name,
+# such as images. A configuration or an ignore file in the repository can turn it
+# off, and shows in the diff of the change. A gitleaks:allow comment does not
+# count: it would work even after a later commit has removed it.
 
 set -uo pipefail
 

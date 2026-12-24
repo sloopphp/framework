@@ -12,9 +12,10 @@
 # Enabled per clone with `git config core.hooksPath .githooks` (SETUP.md). The
 # setting is shared by every worktree of the clone.
 #
-# Exit code: 1 when a secret is found or gitleaks could not read the changes.
-# 0 when gitleaks is not installed, matching the quality gate, which skips it in
-# that case too.
+# Exit code: 1 when gitleaks finds a secret or logs an error. It passes over some
+# files without a word, such as those with a NUL byte. The quality gate and CI
+# scan the history, and read those too. 0 when gitleaks is not installed, matching
+# the quality gate, which skips it in that case too.
 
 set -uo pipefail
 
