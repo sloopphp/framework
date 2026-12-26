@@ -1,0 +1,193 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sloop\Tests\Unit\Helpers;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class DumpTest extends TestCase
+{
+    /**
+     * @var list<string>
+     */
+    private array $scripts = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->scripts as $script) {
+            unlink($script);
+        }
+        $this->scripts = [];
+    }
+
+    private function captured(callable $act): string
+    {
+        ob_start();
+        try {
+            $act();
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        return (string) $output;
+    }
+
+    private function script(string $code): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'sloop_dump_');
+        if ($path === false) {
+            self::fail('Could not create a script');
+        }
+        $this->scripts[] = $path;
+        file_put_contents($path, '<?php require ' . var_export(\dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ";\n" . $code);
+
+        return $path;
+    }
+
+    /**
+     * @return array{string, int} Output and exit status
+     */
+    private function runScript(string $code): array
+    {
+        $process = proc_open([\PHP_BINARY, $this->script($code)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if ($process === false) {
+            self::fail('Could not start PHP');
+        }
+        $output = (string) stream_get_contents($pipes[1]);
+        $errors = (string) stream_get_contents($pipes[2]);
+        $status = proc_close($process);
+        $this->assertSame('', $errors);
+
+        return [$output, $status];
+    }
+
+    /**
+     * @return array{int, array<string, list<string>>, string} Status, headers by lowercase name and body
+     */
+    private function request(string $code, string $accept): array
+    {
+        $server = proc_open(
+            [\PHP_BINARY, '-d', 'output_buffering=4096', '-S', '127.0.0.1:0', $this->script($code)],
+            [1 => ['file', \PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        if ($server === false) {
+            self::fail('Could not start the server');
+        }
+
+        try {
+            $started = (string) fgets($pipes[2]);
+            if (preg_match('~http://127\.0\.0\.1:(\d+)~', $started, $matches) !== 1) {
+                self::fail('The server did not start: ' . $started);
+            }
+            $context = stream_context_create(['http' => ['header' => 'Accept: ' . $accept, 'ignore_errors' => true, 'timeout' => 10]]);
+            $stream  = fopen('http://127.0.0.1:' . $matches[1] . '/', 'rb', false, $context);
+            if ($stream === false) {
+                self::fail('Could not reach the server');
+            }
+            $body  = (string) stream_get_contents($stream);
+            $lines = stream_get_meta_data($stream)['wrapper_data'] ?? [];
+        } finally {
+            proc_terminate($server);
+            fclose($pipes[2]);
+            proc_close($server);
+        }
+
+        $status  = 0;
+        $headers = [];
+        foreach (\is_array($lines) ? $lines : [] as $line) {
+            if (!\is_string($line)) {
+                continue;
+            }
+            if (preg_match('~^HTTP/\S+ (\d+)~', $line, $matches) === 1) {
+                $status = (int) $matches[1];
+                continue;
+            }
+            [$name, $value]               = explode(':', $line, 2) + [1 => ''];
+            $headers[strtolower($name)][] = trim($value);
+        }
+
+        return [$status, $headers, $body];
+    }
+
+    public function testDumpWritesToTheOutputBufferWithThePlaceOfTheCall(): void
+    {
+        $line = __LINE__ + 1;
+        $this->assertSame(__FILE__ . ':' . $line . "\nid: 5\n", $this->captured(static fn () => dump(id: 5)));
+    }
+
+    public function testDumpCalledByPhpItselfShowsTheNearestPlace(): void
+    {
+        $line = __LINE__ + 1;
+        $this->assertStringStartsWith(__FILE__ . ':' . $line . "\n", $this->captured(static fn () => array_map(dump(...), [5])));
+    }
+
+    public function testDumpGoesOnAndDdEndsTheScriptWithAFailure(): void
+    {
+        [$output, $status] = $this->runScript("dump(1);\ndd(2);\necho 'not reached';");
+
+        $this->assertSame(1, $status);
+        $this->assertStringContainsString(":2\n1\n", $output);
+        $this->assertStringEndsWith(":3\n2\n", $output);
+    }
+
+    public function testAFunctionDefinedBeforeIsKept(): void
+    {
+        $code = '<?php function dump() { echo "mine"; } require ' . var_export(\dirname(__DIR__, 3) . '/src/Sloop/Helpers/dump.php', true) . '; dump(1); echo function_exists("dd") ? " dd" : "";';
+        $path = $this->script('');
+        file_put_contents($path, $code);
+        $process = proc_open([\PHP_BINARY, $path], [1 => ['pipe', 'w']], $pipes);
+        if ($process === false) {
+            self::fail('Could not start PHP');
+        }
+
+        $this->assertSame('mine dd', stream_get_contents($pipes[1]));
+        $this->assertSame(0, proc_close($process));
+    }
+
+    /**
+     * @param non-empty-string $start
+     */
+    #[DataProvider('acceptProvider')]
+    public function testDdAnswersARequestInTheFormItAccepts(string $accept, string $type, string $start): void
+    {
+        [$status, $headers, $body] = $this->request("dd('<b>');", $accept);
+
+        $this->assertSame(500, $status);
+        $this->assertSame([$type], $headers['content-type']);
+        $this->assertSame(['nosniff'], $headers['x-content-type-options']);
+        $this->assertStringStartsWith($start, $body);
+        $this->assertStringNotContainsString('<b>', $body);
+    }
+
+    /**
+     * @return array<string, array{string, string, non-empty-string}>
+     */
+    public static function acceptProvider(): array
+    {
+        return [
+            'browser' => ['text/html,*/*;q=0.8', 'text/html; charset=utf-8', '<pre>'],
+            'client'  => ['*/*', 'application/json', '{"dump":'],
+        ];
+    }
+
+    public function testDumpLeavesTheHeadersToTheResponse(): void
+    {
+        [$status, $headers, $body] = $this->request("dump(1);\nhttp_response_code(422);\nheader('Content-Type: application/json');\necho '{}';", '*/*');
+
+        $this->assertSame(422, $status);
+        $this->assertSame(['application/json'], $headers['content-type']);
+        $this->assertStringEndsWith(':2","values":[1]}' . "\n{}", $body);
+    }
+
+    public function testDdAfterOutputThatSentTheHeadersOnlyWritesTheValues(): void
+    {
+        [$status, , $body] = $this->request("echo 'x';\nob_end_flush();\nflush();\ndd(1);", '*/*');
+
+        $this->assertSame(200, $status);
+        $this->assertStringEndsWith('"values":[1]}' . "\n", $body);
+        $this->assertStringNotContainsString('Warning', $body);
+    }
+}

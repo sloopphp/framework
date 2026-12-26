@@ -24,6 +24,7 @@ parameters:
     scanFiles:
         - src/Sloop/Helpers/path.php
         - src/Sloop/Helpers/env.php
+        - src/Sloop/Helpers/dump.php
     stubFiles:
         - vendor/jetbrains/phpstorm-stubs/apcu/apcu.php
     strictRules:

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f0cc6d6b658e3ef23d3b46a0f44b884b",
+    "content-hash": "43dd199f59b6c61c31d3b29e3b867c94",
     "packages": [
         {
             "name": "monolog/monolog",
@@ -560,6 +560,76 @@
                 "source": "https://github.com/php-fig/log/tree/3.0.2"
             },
             "time": "2024-09-11T13:17:53+00:00"
+        },
+        {
+            "name": "sloopphp/terminal",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/sloopphp/terminal.git",
+                "reference": "fecb1ddefc975d6f079cc5c793d8be3413a56e59"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/sloopphp/terminal/zipball/fecb1ddefc975d6f079cc5c793d8be3413a56e59",
+                "reference": "fecb1ddefc975d6f079cc5c793d8be3413a56e59",
+                "shasum": ""
+            },
+            "require": {
+                "ext-intl": "*",
+                "ext-mbstring": "*",
+                "lib-icu": ">=62",
+                "php": "^8.5"
+            },
+            "require-dev": {
+                "ext-openssl": "*",
+                "friendsofphp/php-cs-fixer": "^3.0",
+                "infection/infection": "^0.35.0",
+                "phpcompatibility/php-compatibility": "^10.0@alpha",
+                "phpstan/extension-installer": "^1.4",
+                "phpstan/phpstan": "^2.1",
+                "phpstan/phpstan-deprecation-rules": "^2.0",
+                "phpstan/phpstan-strict-rules": "^2.0",
+                "phpunit/phpunit": "^13.2",
+                "rector/rector": "^2.4",
+                "shipmonk/composer-dependency-analyser": "^1.8",
+                "slevomat/coding-standard": "^8.28",
+                "squizlabs/php_codesniffer": "^4.0"
+            },
+            "default-branch": true,
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Sloop\\Terminal\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Sloop\\Terminal\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Daisuke Miura"
+                }
+            ],
+            "description": "Styled text and tables for the terminal, with control characters made visible",
+            "homepage": "https://github.com/sloopphp/terminal",
+            "keywords": [
+                "cli",
+                "color",
+                "php",
+                "table",
+                "terminal"
+            ],
+            "support": {
+                "source": "https://github.com/sloopphp/terminal/tree/main",
+                "issues": "https://github.com/sloopphp/terminal/issues"
+            },
+            "time": "2026-12-26T14:15:43+00:00"
         }
     ],
     "packages-dev": [
@@ -7117,7 +7187,8 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "phpcompatibility/php-compatibility": 15
+        "phpcompatibility/php-compatibility": 15,
+        "sloopphp/terminal": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,

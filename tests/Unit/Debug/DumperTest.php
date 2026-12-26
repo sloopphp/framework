@@ -1,0 +1,421 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sloop\Tests\Unit\Debug;
+
+use ArrayObject;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use Sloop\Debug\Dumper;
+use Sloop\Debug\Format;
+use Sloop\Debug\TreeBuilder;
+use stdClass;
+
+final class DumperTest extends TestCase
+{
+    private const string PLACE = '/app/x.php:7';
+
+    private function text(mixed ...$values): string
+    {
+        return Dumper::format($values, Format::Text, self::PLACE);
+    }
+
+    private function decoded(mixed ...$values): mixed
+    {
+        return json_decode(Dumper::format($values, Format::Json, self::PLACE), true, 512, \JSON_THROW_ON_ERROR);
+    }
+
+    private function firstDecoded(mixed $value): mixed
+    {
+        $decoded = $this->decoded($value);
+
+        return \is_array($decoded) && \is_array($decoded['values']) ? $decoded['values'][0] : null;
+    }
+
+    #[DataProvider('scalarProvider')]
+    public function testScalarsAreWrittenInTextAndJson(mixed $value, string $text, mixed $json): void
+    {
+        $this->assertSame(self::PLACE . "\n" . $text . "\n", $this->text($value));
+        $this->assertSame(['dump' => self::PLACE, 'values' => [$json]], $this->decoded($value));
+    }
+
+    /**
+     * @return array<string, array{mixed, string, mixed}>
+     */
+    public static function scalarProvider(): array
+    {
+        return [
+            'null'                    => [null, 'null', null],
+            'true'                    => [true, 'true', true],
+            'false'                   => [false, 'false', false],
+            'integer'                 => [-12, '-12', -12],
+            'whole float'             => [1.0, '1.0', 1.0],
+            'float'                   => [0.1, '0.1', 0.1],
+            'not a number'            => [\NAN, 'NAN', ['@float' => 'NAN']],
+            'negative infinity'       => [-\INF, '-INF', ['@float' => '-INF']],
+            'string with byte length' => ['あ', '"あ" (3)', 'あ'],
+            'line feed'               => ["a\nb", '"a\nb" (3)', "a\nb"],
+            'backslash and n'         => ['a\nb', '"a\nb" (4)', 'a\nb'],
+            'tab'                     => ["a\tb", '"a\tb" (3)', "a\tb"],
+            'empty array'             => [[], '[]', []],
+            'enum case'               => [Format::Json, Format::class . '::Json', ['@enum' => Format::class . '::Json']],
+        ];
+    }
+
+    public function testArraysShowTheirSizeAndKeys(): void
+    {
+        $value = [1, 'k' => [true], "a\nb" => null];
+
+        $this->assertSame(
+            self::PLACE . "\n" . 'array(3) [' . "\n"
+            . '  0 => 1' . "\n"
+            . '  "k" => array(1) [' . "\n"
+            . '    0 => true' . "\n"
+            . '  ]' . "\n"
+            . '  "a\nb" => null' . "\n"
+            . ']' . "\n",
+            $this->text($value),
+        );
+        $this->assertSame(['dump' => self::PLACE, 'values' => [$value]], $this->decoded($value));
+    }
+
+    public function testObjectsShowEveryPropertyWithItsVisibility(): void
+    {
+        $value = new ChildSubject();
+        $id    = spl_object_id($value);
+
+        $this->assertSame(
+            self::PLACE . "\n" . ChildSubject::class . ' #' . $id . ' {' . "\n"
+            . '  open => 1' . "\n"
+            . '  shared:protected => 2' . "\n"
+            . '  secret:' . ParentSubject::class . ':private => 3' . "\n"
+            . '  secret:' . ChildSubject::class . ':private => 4' . "\n"
+            . '}' . "\n",
+            $this->text($value),
+        );
+        $this->assertSame(
+            [
+                '@class'                                     => ChildSubject::class,
+                '@id'                                        => $id,
+                'open'                                       => 1,
+                'shared:protected'                           => 2,
+                'secret:' . ParentSubject::class . ':private' => 3,
+                'secret:' . ChildSubject::class . ':private'  => 4,
+            ],
+            $this->firstDecoded($value),
+        );
+    }
+
+    public function testNamedArgumentsAreShownUnderTheirNames(): void
+    {
+        $this->assertSame(self::PLACE . "\n1\nuser: 2\n", $this->text(1, user: 2));
+        $this->assertSame(['dump' => self::PLACE, 'values' => ['0' => 1, 'user' => 2]], $this->decoded(1, user: 2));
+    }
+
+    public function testWithoutValuesOnlyThePlaceIsShown(): void
+    {
+        $this->assertSame(self::PLACE . "\n", $this->text());
+        $this->assertSame(['dump' => self::PLACE, 'values' => []], $this->decoded());
+    }
+
+    public function testAnObjectIsShownOnceEvenWhenItHoldsItself(): void
+    {
+        $value       = new stdClass();
+        $value->self = $value;
+        $id          = spl_object_id($value);
+
+        $this->assertSame(
+            self::PLACE . "\nstdClass #" . $id . " {\n  self => stdClass #" . $id . " (shown elsewhere)\n}\n",
+            $this->text($value),
+        );
+        $this->assertSame(
+            ['@class' => 'stdClass', '@id' => $id, 'self' => ['@class' => 'stdClass', '@id' => $id, '@seen' => true]],
+            $this->firstDecoded($value),
+        );
+    }
+
+    public function testAnObjectWithoutPropertiesHasEmptyBraces(): void
+    {
+        $value = new stdClass();
+
+        $this->assertSame(self::PLACE . "\nstdClass #" . spl_object_id($value) . " {}\n", $this->text($value));
+        $this->assertSame(['@class' => 'stdClass', '@id' => spl_object_id($value)], $this->firstDecoded($value));
+    }
+
+    public function testDebugInfoDecidesWhatIsShown(): void
+    {
+        $value = new HidingSubject();
+
+        $this->assertSame(
+            self::PLACE . "\n" . HidingSubject::class . ' #' . spl_object_id($value) . " {\n  shown => 1\n}\n",
+            $this->text($value),
+        );
+    }
+
+    public function testDebugInfoOfAnInternalClassKeepsTheVisibility(): void
+    {
+        $value = new ArrayObject([5]);
+
+        $this->assertStringContainsString("\n  storage:ArrayObject:private => array(1) [\n    0 => 5\n  ]\n}\n", $this->text($value));
+    }
+
+    public function testDebugInfoReturningNullShowsNothing(): void
+    {
+        $value = new OptionalInfoSubject(null);
+
+        $this->assertStringEndsWith(" {}\n", $this->text($value));
+    }
+
+    public function testPropertyHooksDoNotRun(): void
+    {
+        $value = new HookedSubject();
+
+        $this->assertStringContainsString("\n  stored => 1\n", $this->text($value));
+        $this->assertSame(0, $value->reads);
+    }
+
+    public function testALazyObjectStaysUninitialized(): void
+    {
+        $reflection = new ReflectionClass(HidingSubject::class);
+        $value      = $reflection->newLazyGhost(static function (): void {
+        });
+
+        $this->assertStringEndsWith(" {}\n", $this->text($value));
+        $this->assertTrue($reflection->isUninitializedLazyObject($value));
+
+        $reflection->initializeLazyObject($value);
+        $this->assertStringEndsWith(" {\n  shown => 1\n}\n", $this->text($value));
+    }
+
+    public function testAnonymousClassesAreShownWithoutTheirPath(): void
+    {
+        $value = new class () {
+            private int $inner = 1;
+
+            public function inner(): int
+            {
+                return $this->inner;
+            }
+        };
+
+        $this->assertSame(1, $value->inner());
+        $this->assertSame(
+            self::PLACE . "\nclass@anonymous #" . spl_object_id($value) . " {\n  inner:class@anonymous:private => 1\n}\n",
+            $this->text($value),
+        );
+    }
+
+    public function testClosuresShowWhereTheyComeFrom(): void
+    {
+        $line = __LINE__ + 1;
+        $this->assertStringEndsWith(" {\n  file => \"" . __FILE__ . ':' . $line . '" (' . \strlen(__FILE__ . ':' . $line) . ")\n}\n", $this->text(static fn (): int => 1));
+        $this->assertStringEndsWith(" {\n  function => \"strlen\" (6)\n}\n", $this->text(strlen(...)));
+    }
+
+    public function testResourcesShowTheirTypeOpenAndClosed(): void
+    {
+        $stream = fopen('php://memory', 'rb');
+        if ($stream === false) {
+            self::fail('Could not open a memory stream');
+        }
+
+        $this->assertSame(self::PLACE . "\nresource(stream)\n", $this->text($stream));
+        fclose($stream);
+        $this->assertSame(self::PLACE . "\nresource(closed)\n", $this->text($stream));
+        $this->assertSame(['@resource' => 'closed'], $this->firstDecoded($stream));
+    }
+
+    public function testDatesShowTheirTime(): void
+    {
+        $this->assertStringContainsString('  date => "2026-01-02 03:04:05.000000" (26)', $this->text(new DateTimeImmutable('2026-01-02 03:04:05 UTC')));
+    }
+
+    public function testEntriesOverTheLimitAreCutAndCounted(): void
+    {
+        $value = range(1, TreeBuilder::MAX_ENTRIES + 3);
+
+        $text = $this->text($value);
+        $this->assertStringContainsString("\n  2499 => 2500\n  ... 3 more\n]\n", $text);
+        $this->assertStringNotContainsString('2500 =>', $text);
+
+        $json = $this->firstDecoded($value);
+        $this->assertIsArray($json);
+        $this->assertTrue(array_is_list($json));
+        $this->assertCount(TreeBuilder::MAX_ENTRIES + 1, $json);
+        $this->assertSame(['@cut' => 3], $json[TreeBuilder::MAX_ENTRIES]);
+    }
+
+    public function testTheLimitCountsTheEntriesOfAllTheValues(): void
+    {
+        $text = $this->text(range(1, 1500), range(1, 1500), [1]);
+
+        $this->assertStringContainsString("\n  999 => 1000\n  ... 500 more\n]\narray(1) [\n  ... 1 more\n]\n", $text);
+    }
+
+    public function testAnObjectShownOnTheLastLevelIsReferredToLater(): void
+    {
+        $object        = new stdClass();
+        $object->value = 1;
+        $deep          = [$object, $object];
+        for ($level = 2; $level < TreeBuilder::MAX_DEPTH; $level++) {
+            $deep = [$deep];
+        }
+        $text = $this->text($deep);
+
+        $this->assertSame(1, substr_count($text, 'value => 1'));
+        $this->assertSame(1, substr_count($text, 'shown elsewhere'));
+    }
+
+    public function testExactlyTheLimitIsNotCut(): void
+    {
+        $this->assertStringNotContainsString('more', $this->text(range(1, TreeBuilder::MAX_ENTRIES)));
+    }
+
+    public function testALargeValueDoesNotTakeThePlaceOfItsSiblings(): void
+    {
+        $this->assertStringContainsString("\n  \"after\" => 1\n", $this->text(['large' => range(1, TreeBuilder::MAX_ENTRIES), 'after' => 1]));
+    }
+
+    public function testTheCutOfAnArrayWithKeysIsAMember(): void
+    {
+        $json = $this->firstDecoded(array_fill_keys(array_map(static fn (int $n): string => 'k' . $n, range(1, TreeBuilder::MAX_ENTRIES + 1)), 0));
+
+        $this->assertIsArray($json);
+        $this->assertSame(1, $json['@cut']);
+        $this->assertSame(0, $json['k1']);
+    }
+
+    public function testLevelsOverTheLimitAreCut(): void
+    {
+        $value = ['last'];
+        for ($level = 1; $level < TreeBuilder::MAX_DEPTH; $level++) {
+            $value = [$value];
+        }
+
+        $this->assertStringContainsString('"last"', $this->text($value));
+        $this->assertStringNotContainsString('more', $this->text($value));
+        $this->assertStringContainsString(str_repeat('  ', TreeBuilder::MAX_DEPTH) . "0 => array(1) [\n" . str_repeat('  ', TreeBuilder::MAX_DEPTH + 1) . "... 1 more\n", $this->text([$value]));
+    }
+
+    public function testAnObjectCutByDepthIsNotReferredToLater(): void
+    {
+        $object        = new stdClass();
+        $object->value = 1;
+        $deep          = [$object];
+        for ($level = 1; $level < TreeBuilder::MAX_DEPTH; $level++) {
+            $deep = [$deep];
+        }
+
+        $this->assertStringNotContainsString('shown elsewhere', $this->text([$deep, $deep]));
+    }
+
+    public function testACallFromElsewhereHasNoPlace(): void
+    {
+        ob_start();
+        Dumper::write([1]);
+
+        $this->assertSame("unknown\n1\n", ob_get_clean());
+    }
+
+    public function testHtmlEscapesEverythingThatComesFromTheValues(): void
+    {
+        $evil          = new stdClass();
+        $evil->{'<k>'} = '<v>';
+        $html          = Dumper::format(['<n>' => ['<a>' => $evil]], Format::Html, '/<p>.php:1');
+
+        $this->assertSame([], array_values(array_filter(
+            ['<k>', '<v>', '<n>', '<a>', '<p>'],
+            static fn (string $tag): bool => str_contains($html, $tag),
+        )));
+        $this->assertStringContainsString('&lt;k&gt; =&gt; <span style="color:green">&quot;&lt;v&gt;&quot; (3)</span>', $html);
+        $this->assertStringStartsWith('<pre><span style="text-decoration:underline">/&lt;p&gt;.php:1</span>' . "\n", $html);
+        $this->assertStringEndsWith("</pre>\n", $html);
+    }
+
+    public function testHtmlColorsTheTypes(): void
+    {
+        $html = Dumper::format([1, null, new stdClass()], Format::Html, self::PLACE);
+
+        $this->assertStringContainsString('<span style="color:teal">1</span>', $html);
+        $this->assertStringContainsString('<span style="color:darkorange">null</span>', $html);
+        $this->assertStringContainsString('<span style="font-weight:bold">stdClass #', $html);
+    }
+
+    public function testJsonHasNoTagsAndSurvivesInvalidUtf8(): void
+    {
+        $json = Dumper::format(["<b>&\xFF/あ", 1.0], Format::Json, self::PLACE);
+
+        $this->assertSame('{"dump":"/app/x.php:7","values":["\u003Cb\u003E\u0026' . "\u{FFFD}" . '/あ",1.0]}' . "\n", $json);
+    }
+}
+
+class ParentSubject
+{
+    public int $open = 1;
+
+    protected int $shared = 2;
+
+    private int $secret = 3;
+
+    public function parentSecret(): int
+    {
+        return $this->secret;
+    }
+}
+
+final class ChildSubject extends ParentSubject
+{
+    private int $secret = 4;
+
+    public function secret(): int
+    {
+        return $this->secret;
+    }
+}
+
+final class HidingSubject
+{
+    public int $password = 9;
+
+    /**
+     * @return array<string, int>
+     */
+    public function __debugInfo(): array
+    {
+        return ['shown' => $this->password - 8];
+    }
+}
+
+final class HookedSubject
+{
+    public int $reads = 0;
+
+    public int $stored = 1 {
+        get {
+            $this->reads++;
+
+            return $this->stored;
+        }
+    }
+}
+
+final readonly class OptionalInfoSubject
+{
+    /**
+     * @param array<string, int>|null $info
+     */
+    public function __construct(private ?array $info)
+    {
+    }
+
+    /**
+     * @return array<string, int>|null
+     */
+    public function __debugInfo(): ?array
+    {
+        return $this->info;
+    }
+}

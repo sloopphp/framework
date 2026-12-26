@@ -123,8 +123,9 @@
     <!-- Detect leftover Git merge conflict markers -->
     <rule ref="Generic.VersionControl.GitMergeConflict"/>
 
-    <!-- Forbid debug functions and type-cast functions -->
+    <!-- Forbid debug functions and type-cast functions (the test of dump() itself calls it) -->
     <rule ref="Generic.PHP.ForbiddenFunctions">
+        <exclude-pattern>tests/Unit/Helpers/DumpTest.php</exclude-pattern>
         <properties>
             <property name="forbiddenFunctions" type="array">
                 <element key="print_r" value="null"/>

@@ -167,6 +167,24 @@
             "diff": "-        return \\function_exists('apcu_enabled') && apcu_enabled();\n+        return \\function_exists('apcu_enabled') || apcu_enabled();"
         },
         {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "method": "Dumper::nodeLines",
+            "mutator": "Concat",
+            "diff": "-            yield from self::nodeLines($entry, TreeBuilder::oneLine($name) . ' => ', $indent . '  ');\n+            yield from self::nodeLines($entry, TreeBuilder::oneLine($name) . ' => ', '  ' . $indent);"
+        },
+        {
+            "file": "src/Sloop/Debug/Node.php",
+            "method": "Node::toJson",
+            "mutator": "ReturnRemoval",
+            "diff": "-            return $json;\n+"
+        },
+        {
+            "file": "src/Sloop/Debug/TreeBuilder.php",
+            "method": "TreeBuilder::objectNode",
+            "mutator": "TrueValue",
+            "diff": "-            $this->seen[$id] = true;\n+            $this->seen[$id] = false;"
+        },
+        {
             "file": "src/Sloop/Encryption/Encryptor.php",
             "method": "Encryptor::deriveCbcKeys",
             "mutator": "UnwrapSubstr",
