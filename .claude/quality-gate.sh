@@ -520,7 +520,7 @@ fi
 # the whole history. git mode, not dir: the working tree holds vendor/ and tool
 # caches, whose contents match the generic patterns by chance.
 if command -v gitleaks > /dev/null 2>&1; then
-    run_gate 'gitleaks' gitleaks git --no-banner --redact .
+    run_gate 'gitleaks' .claude/scan-history-for-secrets.sh
 else
     printf '\n  (gitleaks not installed, skipped. https://github.com/gitleaks/gitleaks/releases)\n'
 fi
