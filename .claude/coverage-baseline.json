@@ -51,7 +51,25 @@
         {
             "file": "src/Sloop/Debug/Dumper.php",
             "scope": "Dumper::write",
-            "line": "echo self::format($values, $format, $place);",
+            "line": "$text = self::format($values, $format, $place);",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::write",
+            "line": "if ($ends) {",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::write",
+            "line": "self::sendHeaders($format);",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::write",
+            "line": "echo $text;",
             "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
         },
         {
@@ -63,13 +81,7 @@
         {
             "file": "src/Sloop/Debug/Dumper.php",
             "scope": "Dumper::sendHeaders",
-            "line": "$format = self::requestedFormat();",
-            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
-        },
-        {
-            "file": "src/Sloop/Debug/Dumper.php",
-            "scope": "Dumper::sendHeaders",
-            "line": "if ($format === Format::Text || headers_sent()) {",
+            "line": "if (headers_sent()) {",
             "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
         },
         {
@@ -147,13 +159,7 @@
         {
             "file": "src/Sloop/Helpers/dump.php",
             "scope": "dd",
-            "line": "Dumper::sendHeaders();",
-            "reason": "Ends the script; DumpTest runs it in another process, whose coverage is not collected."
-        },
-        {
-            "file": "src/Sloop/Helpers/dump.php",
-            "scope": "dd",
-            "line": "Dumper::write($values);",
+            "line": "Dumper::write($values, true);",
             "reason": "Ends the script; DumpTest runs it in another process, whose coverage is not collected."
         },
         {

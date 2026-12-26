@@ -38,8 +38,7 @@ if (!function_exists('dd')) {
      */
     function dd(mixed ...$values): never
     {
-        Dumper::sendHeaders();
-        Dumper::write($values);
+        Dumper::write($values, true);
         exit(1);
     }
 }

@@ -35,25 +35,33 @@ final class Dumper
      * Write the values to the output, in the form that suits it.
      *
      * @param  array<array-key, mixed> $values Values to write, named arguments under their names
+     * @param  bool                    $ends   Whether the script ends here, so that a response holds nothing after the dump
      * @return void
      * @throws JsonException           Declared by json_encode(); the tree holds nothing it refuses
      * @throws ReflectionException     Declared by ReflectionFunction; a closure in hand always resolves
      * @throws RuntimeException        If PCRE fails on a value
      * @throws WriteException          If the terminal does not take the output and PHP reports it
      */
-    public static function write(array $values): void
+    public static function write(array $values, bool $ends = false): void
     {
         $format = self::requestedFormat();
         $place  = self::place();
         if ($format !== Format::Text) {
-            echo self::format($values, $format, $place);
+            // Read before the headers are set: if __debugInfo() throws, the error response sets its own.
+            $text = self::format($values, $format, $place);
+            if ($ends) {
+                self::sendHeaders($format);
+            }
+            echo $text;
 
             return;
         }
 
         // STDOUT bypasses output buffers, so it is written to only when there is none and it can show colors.
         // Anywhere else php://output is used, which ends the script quietly on a closed pipe, as echo does.
-        $stream = ob_get_level() === 0 && \defined('STDOUT') && stream_isatty(\STDOUT) ? \STDOUT : fopen('php://output', 'wb');
+        // A process that detaches from its terminal closes STDOUT; the constant stays.
+        $terminal = ob_get_level() === 0 && \defined('STDOUT') && \is_resource(\STDOUT) && stream_isatty(\STDOUT);
+        $stream   = $terminal ? \STDOUT : fopen('php://output', 'wb');
         if ($stream !== false) {
             $output = new Output($stream);
             foreach (self::lines(TreeBuilder::build($values), $place) as $parts) {
@@ -65,14 +73,14 @@ final class Dumper
     /**
      * Send the headers of a response that holds nothing but dumps.
      *
-     * Does nothing on the command line, or when output has already sent the headers.
+     * Does nothing when output has already sent the headers.
      *
+     * @param  Format $format Form of the dump
      * @return void
      */
-    public static function sendHeaders(): void
+    private static function sendHeaders(Format $format): void
     {
-        $format = self::requestedFormat();
-        if ($format === Format::Text || headers_sent()) {
+        if (headers_sent()) {
             return;
         }
 

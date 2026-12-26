@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Sloop\Debug;
 
+use __PHP_Incomplete_Class;
 use Closure;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionFunction;
+use ReflectionProperty;
 use Sloop\Terminal\Style;
 use UnitEnum;
+use WeakMap;
+use WeakReference;
 
 /**
  * Reads values into the nodes of a dump.
@@ -114,6 +118,7 @@ final class TreeBuilder
             \is_float($value)                 => new Node(var_export($value, true), Style::Cyan, is_finite($value) ? $value : ['@float' => var_export($value, true)]),
             \is_string($value)                => new Node('"' . self::oneLine($value) . '" (' . \strlen($value) . ')', Style::Green, $value),
             \is_array($value)                 => $this->arrayNode($value, $level),
+            $value instanceof Uninitialized   => new Node('uninitialized(' . $value->type . ')', Style::Yellow, ['@uninitialized' => $value->type]),
             \is_object($value)                => $this->objectNode($value, $level),
             default                           => self::resourceNode($value),
         };
@@ -192,14 +197,64 @@ final class TreeBuilder
                 : ['file' => $function->getFileName() . ':' . $function->getStartLine()];
         }
 
-        // __debugInfo() reads the properties, which would initialize a lazy object.
-        if (method_exists($value, '__debugInfo') && !new ReflectionClass($value)->isUninitializedLazyObject($value)) {
+        // The cast to an array below gives nothing for these two.
+        if ($value instanceof WeakReference) {
+            return ['object' => $value->get()];
+        }
+        if ($value instanceof WeakMap) {
+            $entries = [];
+            foreach ($value as $key => $entry) {
+                $entries[] = ['key' => $key, 'value' => $entry];
+            }
+
+            return $entries;
+        }
+
+        // method_exists() throws on an object whose class was missing when it was unserialized. A lazy
+        // object is left as it is, as __debugInfo() would initialize it.
+        if ($value instanceof __PHP_Incomplete_Class || new ReflectionClass($value)->isUninitializedLazyObject($value)) {
+            return (array) $value;
+        }
+        if (method_exists($value, '__debugInfo')) {
             $info = $value->__debugInfo();
 
             return \is_array($info) ? $info : [];
         }
 
-        return (array) $value;
+        return (array) $value + self::uninitializedOf($value);
+    }
+
+    /**
+     * The typed properties without a value, which the cast to an array leaves out.
+     *
+     * @param  object                       $value Object to read
+     * @return array<string, Uninitialized> Under the keys the cast would give them
+     */
+    private static function uninitializedOf(object $value): array
+    {
+        $class = new ReflectionClass($value);
+        $given = (array) $value;
+        $found = [];
+        // The class itself lists the public and protected properties of its parents, but not the private ones.
+        $properties = $class->getProperties();
+        for ($parent = $class->getParentClass(); $parent !== false; $parent = $parent->getParentClass()) {
+            $properties = [...$properties, ...$parent->getProperties(ReflectionProperty::IS_PRIVATE)];
+        }
+
+        foreach ($properties as $property) {
+            $name = $property->getName();
+            $key  = match (true) {
+                $property->isPrivate()   => "\0" . $property->getDeclaringClass()->getName() . "\0" . $name,
+                $property->isProtected() => "\0*\0" . $name,
+                default                  => $name,
+            };
+            $type = $property->getType();
+            if ($type !== null && !$property->isStatic() && !$property->isVirtual() && !\array_key_exists($key, $given)) {
+                $found[$key] = new Uninitialized((string) $type);
+            }
+        }
+
+        return $found;
     }
 
     /**

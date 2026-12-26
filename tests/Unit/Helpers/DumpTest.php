@@ -133,6 +133,48 @@ final class DumpTest extends TestCase
         $this->assertStringEndsWith(":3\n2\n", $output);
     }
 
+    public function testATerminalGetsColors(): void
+    {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('proc_open() has no pty on Windows');
+        }
+
+        $process = proc_open([\PHP_BINARY, $this->script('dump(5);')], [1 => ['pty']], $pipes, null, ['TERM' => 'xterm']);
+        if ($process === false) {
+            self::fail('Could not start PHP');
+        }
+        $place = (string) fgets($pipes[1]);
+        $value = (string) fgets($pipes[1]);
+        fclose($pipes[1]);
+        proc_close($process);
+
+        $this->assertStringStartsWith("\e[4m", $place);
+        $this->assertSame("\e[36m5\e[0m", rtrim($value));
+    }
+
+    public function testDumpFollowsAnOutputThatReplacedStdout(): void
+    {
+        $log = $this->script('');
+
+        [$output, $status] = $this->runScript('fclose(STDOUT); $log = fopen(' . var_export($log, true) . ", 'wb');\ndump(5);");
+
+        $this->assertSame(['', 0], [$output, $status]);
+        $this->assertStringEndsWith(":3\n5\n", (string) file_get_contents($log));
+    }
+
+    public function testDdLeavesTheHeadersAloneWhenAValueCannotBeRead(): void
+    {
+        [$status, $headers] = $this->request(
+            "final class Broken { public function __debugInfo(): array { throw new LogicException(); } }\n"
+                . "try { dd(new Broken()); } catch (LogicException) { header('Content-Type: text/plain', false); }",
+            'text/html',
+        );
+
+        $this->assertSame(200, $status);
+        $this->assertSame(['text/plain;charset=UTF-8'], $headers['content-type']);
+        $this->assertArrayNotHasKey('x-content-type-options', $headers);
+    }
+
     public function testAFunctionDefinedBeforeIsKept(): void
     {
         $code = '<?php function dump() { echo "mine"; } require ' . var_export(\dirname(__DIR__, 3) . '/src/Sloop/Helpers/dump.php', true) . '; dump(1); echo function_exists("dd") ? " dd" : "";';

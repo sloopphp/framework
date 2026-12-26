@@ -6,6 +6,7 @@ namespace Sloop\Tests\Unit\Debug;
 
 use ArrayObject;
 use DateTimeImmutable;
+use DOMDocument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -13,6 +14,8 @@ use Sloop\Debug\Dumper;
 use Sloop\Debug\Format;
 use Sloop\Debug\TreeBuilder;
 use stdClass;
+use WeakMap;
+use WeakReference;
 
 final class DumperTest extends TestCase
 {
@@ -188,6 +191,53 @@ final class DumperTest extends TestCase
 
         $reflection->initializeLazyObject($value);
         $this->assertStringEndsWith(" {\n  shown => 1\n}\n", $this->text($value));
+    }
+
+    public function testTypedPropertiesWithoutAValueAreShown(): void
+    {
+        $value = new UnfilledSubject();
+
+        $this->assertSame(
+            self::PLACE . "\n" . UnfilledSubject::class . ' #' . spl_object_id($value) . " {\n"
+                . "  filled => 1\n"
+                . '  secret:' . UnfilledSubject::class . ":private => uninitialized(array)\n"
+                . "  open => uninitialized(int)\n"
+                . "  shared:protected => uninitialized(string)\n"
+                . '  secret:' . UnfilledParent::class . ":private => uninitialized(int)\n"
+                . "}\n",
+            $this->text($value),
+        );
+        $json = $this->firstDecoded($value);
+        $this->assertIsArray($json);
+        $this->assertSame(['@uninitialized' => 'int'], $json['open']);
+    }
+
+    public function testPropertiesThatNeverHoldAValueAreLeftOut(): void
+    {
+        $this->assertStringEndsWith(" {}\n", $this->text(new DOMDocument()));
+    }
+
+    public function testWeakReferencesAndMapsShowWhatTheyHold(): void
+    {
+        $key       = new stdClass();
+        $id        = spl_object_id($key);
+        $map       = new WeakMap();
+        $map[$key] = 5;
+        $map[$map] = 6;
+
+        $this->assertStringEndsWith(" {\n  object => stdClass #" . $id . " {}\n}\n", $this->text(WeakReference::create($key)));
+        $this->assertStringEndsWith(
+            " {\n  0 => array(2) [\n    \"key\" => stdClass #" . $id . " {}\n    \"value\" => 5\n  ]\n"
+                . "  1 => array(2) [\n    \"key\" => WeakMap #" . spl_object_id($map) . " (shown elsewhere)\n    \"value\" => 6\n  ]\n}\n",
+            $this->text($map),
+        );
+    }
+
+    public function testAnObjectOfAMissingClassIsShown(): void
+    {
+        $value = unserialize('O:7:"Missing":1:{s:1:"a";i:1;}');
+
+        $this->assertStringEndsWith(" {\n  __PHP_Incomplete_Class_Name => \"Missing\" (7)\n  a => 1\n}\n", $this->text($value));
     }
 
     public function testAnonymousClassesAreShownWithoutTheirPath(): void
@@ -371,6 +421,53 @@ final class ChildSubject extends ParentSubject
     private int $secret = 4;
 
     public function secret(): int
+    {
+        return $this->secret;
+    }
+}
+
+abstract class UnfilledParent
+{
+    public static int $static;
+
+    public int $open;
+
+    protected string $shared;
+
+    private int $secret;
+
+    public function fillParent(int $secret): void
+    {
+        $this->secret = $secret;
+    }
+
+    public function parentSecret(): int
+    {
+        return $this->secret;
+    }
+}
+
+final class UnfilledSubject extends UnfilledParent
+{
+    public int $filled = 1;
+
+    /**
+     * @var list<int>
+     */
+    private array $secret;
+
+    /**
+     * @param list<int> $secret
+     */
+    public function fill(array $secret): void
+    {
+        $this->secret = $secret;
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function secret(): array
     {
         return $this->secret;
     }
