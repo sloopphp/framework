@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Foundation;
 
+use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use Nyholm\Psr7\Stream;
 use Psr\Clock\ClockInterface;
@@ -35,6 +36,8 @@ use Sloop\Encryption\PasswordAlgorithm;
 use Sloop\Encryption\PasswordHasher;
 use Sloop\Encryption\Signer;
 use Sloop\Error\DomainException;
+use Sloop\Error\ErrorPage;
+use Sloop\Error\ExceptionDetail;
 use Sloop\Error\ExceptionHandler;
 use Sloop\Error\SloopException;
 use Sloop\Http\HttpStatus;
@@ -118,6 +121,13 @@ final class Application implements RequestHandlerInterface
     private readonly int $maxBodySize;
 
     /**
+     * Whether error responses carry the detail of an unexpected exception, from app.debug.
+     *
+     * @var bool
+     */
+    private readonly bool $debug;
+
+    /**
      * JSON encoding flags for the response formatter, from response.json_options.
      *
      * @var int
@@ -181,6 +191,7 @@ final class Application implements RequestHandlerInterface
         $this->bootCsrf();
         $this->bootCors();
         $this->maxBodySize         = $this->readMaxBodySize();
+        $this->debug               = Config::isLoaded() && Config::getBool('app.debug');
         $this->jsonOptions         = $this->readJsonOptions();
         $this->logChannels         = $this->readLogChannels();
         $this->logDefault          = $this->readLogDefault($this->logChannels);
@@ -235,7 +246,7 @@ final class Application implements RequestHandlerInterface
         try {
             return $this->dispatchRoute($request);
         } catch (\Throwable $e) {
-            return $this->renderException($e);
+            return $this->renderException($e, $request);
         }
     }
 
@@ -358,9 +369,11 @@ final class Application implements RequestHandlerInterface
 
             return $this->buildMiddlewareDispatcher()->handle($serverRequest);
         } catch (\Throwable $e) {
-            // The security headers middleware does not look at the request,
-            // so a placeholder serves when none could be built.
-            return $this->withSecurityHeaders($serverRequest ?? new ServerRequest('GET', '/'), $this->renderException($e));
+            // When no request could be built, a placeholder without an Accept
+            // header stands in, so the answer is JSON.
+            $answered = $serverRequest ?? new ServerRequest('GET', '/');
+
+            return $this->withSecurityHeaders($answered, $this->renderException($e, $answered));
         }
     }
 
@@ -410,12 +423,16 @@ final class Application implements RequestHandlerInterface
      * Bytes of an exposed message that are not UTF-8 are replaced with U+FFFD,
      * since JSON cannot carry them.
      *
-     * @param  \Throwable         $e Uncaught exception propagated past all middleware
+     * While app.debug is true, those other exceptions are answered with their
+     * detail instead (see renderDetail()).
+     *
+     * @param  \Throwable             $e       Uncaught exception propagated past all middleware
+     * @param  ServerRequestInterface $request Request the response answers
      * @return ResponseInterface
-     * @throws \LogicException    When the entry registered as the response formatter is not one
-     * @throws ContainerException When the response formatter cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
+     * @throws \LogicException        When the entry registered as the response formatter is not one
+     * @throws ContainerException     When the response formatter cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
      */
-    private function renderException(\Throwable $e): ResponseInterface
+    private function renderException(\Throwable $e, ServerRequestInterface $request): ResponseInterface
     {
         try {
             $exceptionHandler = $this->container->get(ExceptionHandler::class);
@@ -432,12 +449,40 @@ final class Application implements RequestHandlerInterface
             $status = $e instanceof SloopException ? $e->statusCode : HttpStatus::InternalServerError;
         }
 
+        if ($this->debug && !$e instanceof DomainException) {
+            return $this->renderDetail($e, $status, $request);
+        }
+
         // Not mb_scrub(): what it writes in place of the bytes follows the
         // mbstring settings of the process.
         $exposed = $e instanceof DomainException ? UConverter::transcode($e->getMessage(), 'UTF-8', 'UTF-8') : null;
         $message = \is_string($exposed) ? $exposed : 'Server Error';
 
         return $this->resolveFormatter()->error($message, $status);
+    }
+
+    /**
+     * Answer an unexpected exception with its class, message, place and stack trace.
+     *
+     * A request whose Accept header names text/html, as a browser's does,
+     * gets a page. Any other gets the JSON of the response formatter, with
+     * the detail under the "exception" key of the errors.
+     *
+     * @param  \Throwable             $e       Exception to describe
+     * @param  int                    $status  HTTP status code of the response
+     * @param  ServerRequestInterface $request Request the response answers
+     * @return ResponseInterface
+     * @throws \LogicException        When the entry registered as the response formatter is not one
+     * @throws ContainerException     When the response formatter cannot be resolved: an entry it needs cannot be found, a constructor parameter cannot be resolved, or a circular dependency is detected
+     */
+    private function renderDetail(\Throwable $e, int $status, ServerRequestInterface $request): ResponseInterface
+    {
+        $details  = ExceptionDetail::of($e);
+        $response = stripos($request->getHeaderLine('Accept'), 'text/html') !== false
+            ? new Response($status, ['Content-Type' => 'text/html; charset=utf-8'], ErrorPage::render($status, $details))
+            : $this->resolveFormatter()->error($details[0]['message'], $status, ['exception' => $details]);
+
+        return $response->withAddedHeader('Vary', 'Accept');
     }
 
     /**

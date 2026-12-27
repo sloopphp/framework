@@ -25,6 +25,11 @@ final class ThrowingController
         throw new \RuntimeException('secret internal detail');
     }
 
+    public function genericBrokenText(): ResponseInterface
+    {
+        throw new \RuntimeException("bad \xFF byte");
+    }
+
     public function reflection(): ResponseInterface
     {
         throw new \ReflectionException('thrown by the action');

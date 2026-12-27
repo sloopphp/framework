@@ -185,6 +185,12 @@
             "diff": "-        if (\\strlen($body) < self::SALT_BYTES + self::GCM_IV_BYTES + self::GCM_TAG_BYTES) {\n+        if (\\strlen($body) < self::SALT_BYTES - self::GCM_IV_BYTES + self::GCM_TAG_BYTES) {"
         },
         {
+            "file": "src/Sloop/Error/ExceptionDetail.php",
+            "method": "ExceptionDetail::quoted",
+            "mutator": "IncrementInteger",
+            "diff": "-        $head = self::utf8(substr($value, 0, (self::MAX_CHARACTERS + 1) * self::MAX_CHARACTER_BYTES));\n+        $head = self::utf8(substr($value, 0, (self::MAX_CHARACTERS + 2) * self::MAX_CHARACTER_BYTES));"
+        },
+        {
             "file": "src/Sloop/Http/Middleware/MiddlewareDispatcher.php",
             "method": "MiddlewareDispatcher::handle",
             "mutator": "ArrayItemRemoval",
