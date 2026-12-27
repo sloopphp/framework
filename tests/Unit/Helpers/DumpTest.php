@@ -64,6 +64,23 @@ final class DumpTest extends TestCase
     }
 
     /**
+     * @param resource $log
+     */
+    private function address(mixed $log): string
+    {
+        $started = '';
+        // Warnings of extensions can come before the line with the address.
+        while (($line = fgets($log)) !== false) {
+            if (preg_match('~http://127\.0\.0\.1:\d+~', $line, $matches) === 1) {
+                return $matches[0];
+            }
+            $started .= $line;
+        }
+
+        self::fail('The server did not start: ' . $started);
+    }
+
+    /**
      * @return array{int, array<string, list<string>>, string} Status, headers by lowercase name and body
      */
     private function request(string $code, string $accept): array
@@ -78,12 +95,8 @@ final class DumpTest extends TestCase
         }
 
         try {
-            $started = (string) fgets($pipes[2]);
-            if (preg_match('~http://127\.0\.0\.1:(\d+)~', $started, $matches) !== 1) {
-                self::fail('The server did not start: ' . $started);
-            }
             $context = stream_context_create(['http' => ['header' => 'Accept: ' . $accept, 'ignore_errors' => true, 'timeout' => 10]]);
-            $stream  = fopen('http://127.0.0.1:' . $matches[1] . '/', 'rb', false, $context);
+            $stream  = fopen($this->address($pipes[2]) . '/', 'rb', false, $context);
             if ($stream === false) {
                 self::fail('Could not reach the server');
             }
@@ -182,14 +195,17 @@ final class DumpTest extends TestCase
         proc_close($process);
     }
 
-    public function testDumpFollowsAnOutputThatReplacedStdout(): void
+    public function testDumpGoesWhereEchoDoesAfterStdoutIsReplaced(): void
     {
-        $log = $this->script('');
+        $run = function (string $write): array {
+            $log    = $this->script('');
+            $result = $this->runScript('fclose(STDOUT); $log = fopen(' . var_export($log, true) . ", 'wb');\n" . $write);
 
-        [$output, $status] = $this->runScript('fclose(STDOUT); $log = fopen(' . var_export($log, true) . ", 'wb');\ndump(5);");
+            return [...$result, str_ends_with((string) file_get_contents($log), "5\n")];
+        };
 
-        $this->assertSame(['', 0], [$output, $status]);
-        $this->assertStringEndsWith(":3\n5\n", (string) file_get_contents($log));
+        // Where it goes differs by system: on Linux the file takes the place of STDOUT.
+        $this->assertSame($run('echo 5, "\n";'), $run('dump(5);'));
     }
 
     public function testDdLeavesTheHeadersAloneWhenAValueCannotBeRead(): void
@@ -270,9 +286,18 @@ final class DumpTest extends TestCase
         $this->assertSame(['text/html; charset=utf-8'], $headers['content-type']);
     }
 
-    public function testDdKeepsTheTypeOfOutputThatWaitsInABuffer(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function contentTypeNameProvider(): array
     {
-        [$status, $headers, $body] = $this->request("header('content-type: application/json');\necho '\"<i>\"';\nob_start();\ndd(1);", 'text/html');
+        return ['usual case' => ['Content-Type'], 'lower case' => ['content-type']];
+    }
+
+    #[DataProvider('contentTypeNameProvider')]
+    public function testDdKeepsTheTypeOfOutputThatWaitsInABuffer(string $name): void
+    {
+        [$status, $headers, $body] = $this->request("header('" . $name . ": application/json');\necho '\"<i>\"';\nob_start();\ndd(1);", 'text/html');
 
         $this->assertSame(500, $status);
         $this->assertSame(['application/json'], $headers['content-type']);

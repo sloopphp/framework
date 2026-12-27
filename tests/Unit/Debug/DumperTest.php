@@ -660,9 +660,11 @@ final readonly class OptionalInfoSubject
     }
 
     /**
+     * Without a return type: PHP 8.6 deprecates a nullable one here.
+     *
      * @return array<string, int>|null
      */
-    public function __debugInfo(): ?array
+    public function __debugInfo()
     {
         return $this->info;
     }
