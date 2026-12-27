@@ -151,4 +151,20 @@ final class ExceptionDetailTest extends TestCase
         $this->assertSame('RuntimeException@anonymous', $detail['class']);
         $this->assertStringEndsWith(' RuntimeException@anonymous::make()', $detail['trace'][0]);
     }
+
+    public function testNamesAClosureOfAnAnonymousClassWithoutItsPath(): void
+    {
+        $maker = new class () {
+            public function make(): RuntimeException
+            {
+                return (static fn (): RuntimeException => new RuntimeException('made'))();
+            }
+        };
+        $line  = __LINE__ - 3;
+
+        $this->assertStringEndsWith(
+            ' class@anonymous::{closure:class@anonymous::make():' . $line . '}()',
+            ExceptionDetail::of($maker->make())[0]['trace'][0],
+        );
+    }
 }

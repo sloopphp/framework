@@ -39,6 +39,8 @@ final class ApplicationDebugTest extends TestCase
         file_put_contents($this->tmpDir . '/routes/api.php', '<?php
             $router->get("/generic", \Sloop\Tests\Unit\Foundation\Stub\ThrowingController::class, "generic");
             $router->get("/domain", \Sloop\Tests\Unit\Foundation\Stub\ThrowingController::class, "domain");
+            $router->post("/posted", \Sloop\Tests\Unit\Http\Stub\Validated\ValidatedController::class, "create");
+            $router->get("/validated", \Sloop\Tests\Unit\Http\Stub\Validated\ValidatedController::class, "create");
             $router->get("/broken", \Sloop\Tests\Unit\Foundation\Stub\ThrowingController::class, "genericBrokenText");
         ');
 
@@ -170,6 +172,7 @@ final class ApplicationDebugTest extends TestCase
     {
         yield 'a DomainException' => ['/domain', 422, 'Order already shipped'];
         yield 'no route' => ['/missing', 404, 'Not Found'];
+        yield 'another method' => ['/posted', 405, 'Method Not Allowed'];
     }
 
     #[DataProvider('expectedErrors')]
@@ -182,6 +185,20 @@ final class ApplicationDebugTest extends TestCase
         $this->assertSame($status, $response->getStatusCode());
         $this->assertSame(['error' => ['message' => $message, 'status' => $status]], $this->decodeJsonBody($response));
         $this->assertFalse($response->hasHeader('Vary'));
+    }
+
+    public function testAnInputThatFailsValidationIsTheSameJsonWhenDebugIsTrue(): void
+    {
+        $this->writeConfig('app.php', '["debug" => true]');
+        $withDebug = $this->get('/validated', self::BROWSER);
+
+        $this->resetState();
+        $this->writeConfig('app.php', '["debug" => false]');
+        $without = $this->get('/validated', self::BROWSER);
+
+        $this->assertSame(422, $withDebug->getStatusCode());
+        $this->assertSame((string) $without->getBody(), (string) $withDebug->getBody());
+        $this->assertSame($without->getHeaders(), $withDebug->getHeaders());
     }
 
     public function testFindsTheHtmlTypeInWhateverCaseItIsWritten(): void

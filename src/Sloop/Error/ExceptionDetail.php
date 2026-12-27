@@ -32,6 +32,13 @@ final class ExceptionDetail
     private const int MAX_CHARACTER_BYTES = 4;
 
     /**
+     * What PHP puts after "@anonymous" in the name of an anonymous class: a NUL byte, the path and line, and a key.
+     *
+     * @var string
+     */
+    private const string ANONYMOUS_CLASS_PATH = '/\0.*?:\d+\$[0-9a-f]+/s';
+
+    /**
      * Describe an exception and the exceptions that caused it, the outermost first.
      *
      * Arguments appear when PHP collected them (zend.exception_ignore_args is
@@ -61,10 +68,11 @@ final class ExceptionDetail
         $trace = [];
         foreach ($exception->getTrace() as $frame) {
             $place = isset($frame['file'], $frame['line']) ? $frame['file'] . ':' . $frame['line'] : '[internal function]';
-            $owner = isset($frame['class']) ? self::className($frame['class']) . ($frame['type'] ?? '::') : '';
+            $owner = isset($frame['class']) ? $frame['class'] . ($frame['type'] ?? '::') : '';
+            $call  = self::withoutPaths($owner . $frame['function']);
             $args  = array_map(self::argument(...), $frame['args'] ?? []);
 
-            $trace[] = self::utf8($place . ' ' . $owner . $frame['function']) . '(' . implode(', ', $args) . ')';
+            $trace[] = self::utf8($place . ' ' . $call) . '(' . implode(', ', $args) . ')';
         }
 
         return [
@@ -94,6 +102,9 @@ final class ExceptionDetail
     /**
      * Write a string in quotes, cut after MAX_CHARACTERS characters.
      *
+     * Characters are code points, not graphemes: a grapheme has no longest
+     * length in bytes, which the cut below needs.
+     *
      * @param  string $value String argument
      * @return string
      */
@@ -108,14 +119,16 @@ final class ExceptionDetail
     }
 
     /**
-     * Drop the path PHP puts after a NUL byte in the name of an anonymous class.
+     * Drop the paths from the names of anonymous classes in a call.
      *
-     * @param  string $class Class name as PHP gives it
+     * The name of a closure holds the name of the class it was made in.
+     *
+     * @param  string $call Class and function name as PHP gives them
      * @return string
      */
-    private static function className(string $class): string
+    private static function withoutPaths(string $call): string
     {
-        return explode("\0", $class)[0];
+        return preg_replace(self::ANONYMOUS_CLASS_PATH, '', $call) ?? $call;
     }
 
     /**
