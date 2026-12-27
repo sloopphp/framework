@@ -69,7 +69,7 @@ final class DumpTest extends TestCase
     private function request(string $code, string $accept): array
     {
         $server = proc_open(
-            [\PHP_BINARY, '-d', 'output_buffering=4096', '-S', '127.0.0.1:0', $this->script($code)],
+            [\PHP_BINARY, '-d', 'output_buffering=4096', '-d', 'display_errors=1', '-S', '127.0.0.1:0', $this->script($code)],
             [1 => ['file', \PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -152,6 +152,36 @@ final class DumpTest extends TestCase
         $this->assertSame("\e[36m5\e[0m", rtrim($value));
     }
 
+    public function testABufferTakesTheDumpEvenOnATerminal(): void
+    {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('proc_open() has no pty on Windows');
+        }
+
+        $process = proc_open([\PHP_BINARY, $this->script("ob_start(); dump(5); ob_end_clean(); echo 'done', PHP_EOL;")], [1 => ['pty']], $pipes);
+        if ($process === false) {
+            self::fail('Could not start PHP');
+        }
+        $output = (string) fgets($pipes[1]);
+        fclose($pipes[1]);
+        proc_close($process);
+
+        $this->assertSame('done', rtrim($output));
+    }
+
+    public function testAReaderThatStopsEarlyEndsTheScriptQuietly(): void
+    {
+        $code    = "dump(str_repeat('a', 1000000)); fwrite(STDERR, 'not reached');";
+        $process = proc_open([\PHP_BINARY, '-d', 'display_errors=stderr', $this->script($code)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if ($process === false) {
+            self::fail('Could not start PHP');
+        }
+        fclose($pipes[1]);
+
+        $this->assertSame('', stream_get_contents($pipes[2]));
+        proc_close($process);
+    }
+
     public function testDumpFollowsAnOutputThatReplacedStdout(): void
     {
         $log = $this->script('');
@@ -217,11 +247,19 @@ final class DumpTest extends TestCase
 
     public function testDumpLeavesTheHeadersToTheResponse(): void
     {
-        [$status, $headers, $body] = $this->request("dump(1);\nhttp_response_code(422);\nheader('Content-Type: application/json');\necho '{}';", '*/*');
+        [$status, $headers, $body] = $this->request("dump(1);\nhttp_response_code(422);\nheader('Content-Type: application/json', false);\necho '{}';", '*/*');
 
         $this->assertSame(422, $status);
         $this->assertSame(['application/json'], $headers['content-type']);
         $this->assertStringEndsWith(':2","values":[1]}' . "\n{}", $body);
+    }
+
+    public function testDdAfterADumpStillSetsTheTypeNothingElseSet(): void
+    {
+        [$status, $headers] = $this->request('dump(1); dd(2);', '*/*');
+
+        $this->assertSame(500, $status);
+        $this->assertSame(['application/json'], $headers['content-type']);
     }
 
     public function testDdKeepsTheTypeOfOutputThatWaitsInABuffer(): void

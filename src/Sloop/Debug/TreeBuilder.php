@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Sloop\Debug;
 
-use __PHP_Incomplete_Class;
 use Closure;
 use ReflectionClass;
 use ReflectionException;
@@ -54,18 +53,18 @@ final class TreeBuilder
     private array $seen = [];
 
     /**
-     * Nodes whose entries are still to be read: the node, the entries and their level.
+     * Nodes whose entries are still to be read: the node, the entries to show and their level.
      *
      * @var list<array{Node, array<array-key, mixed>, int}>
      */
     private array $pending = [];
 
     /**
-     * How many entries each object below the last level has, by object id.
+     * Objects shown without their entries, as the limits left none: the number of entries by object ID.
      *
      * @var array<int, int>
      */
-    private array $below = [];
+    private array $unshown = [];
 
     /**
      * Read the values.
@@ -75,7 +74,7 @@ final class TreeBuilder
      *
      * @param  array<array-key, mixed> $values Values to read
      * @return array<array-key, Node>
-     * @throws ReflectionException     Declared by ReflectionFunction; a closure in hand always resolves
+     * @throws ReflectionException     Declared by the reflection of closures and __debugInfo(); what is asked about always exists
      */
     public static function build(array $values): array
     {
@@ -83,30 +82,37 @@ final class TreeBuilder
         $nodes   = array_map(static fn (mixed $value): Node => $builder->node($value, 1), $values);
 
         for ($next = 0; isset($builder->pending[$next]); $next++) {
-            $builder->fill(...$builder->pending[$next]);
+            [$node, $entries, $level] = $builder->pending[$next];
+            foreach ($entries as $key => $value) {
+                $node->entries[] = [$node->quoted ? (string) $key : self::propertyLabel((string) $key), $builder->node($value, $level + 1)];
+            }
         }
 
         return $nodes;
     }
 
     /**
-     * Read the entries of a node, as far as the limits allow.
+     * Keep the entries of a node for later, as far as the limits allow.
      *
-     * @param  Node                    $node    Node to add the entries to
-     * @param  array<array-key, mixed> $entries Entries to read
+     * Only the entries to show are kept: many large values would otherwise add up.
+     *
+     * @param  Node                    $node    Node the entries belong to
+     * @param  array<array-key, mixed> $entries Entries of the value
      * @param  int                     $level   Level the entries are at, 1 for the entries of a dumped value
-     * @return void
-     * @throws ReflectionException     Declared by ReflectionFunction; a closure in hand always resolves
+     * @return bool                    Whether any entry is shown
      */
-    private function fill(Node $node, array $entries, int $level): void
+    private function keep(Node $node, array $entries, int $level): bool
     {
         $shown            = $level > self::MAX_DEPTH ? 0 : min($this->remaining, \count($entries));
         $this->remaining -= $shown;
         $node->cut        = \count($entries) - $shown;
 
-        foreach (\array_slice($entries, 0, $shown, true) as $key => $value) {
-            $node->entries[] = [$node->quoted ? (string) $key : self::propertyLabel((string) $key), $this->node($value, $level + 1)];
+        if ($shown === 0) {
+            return false;
         }
+        $this->pending[] = [$node, \array_slice($entries, 0, $shown, true), $level];
+
+        return true;
     }
 
     /**
@@ -115,7 +121,7 @@ final class TreeBuilder
      * @param  mixed               $value Value to read
      * @param  int                 $level Level its entries are at
      * @return Node
-     * @throws ReflectionException Declared by ReflectionFunction; a closure in hand always resolves
+     * @throws ReflectionException Declared by the reflection of closures and __debugInfo(); what is asked about always exists
      */
     private function node(mixed $value, int $level): Node
     {
@@ -144,8 +150,8 @@ final class TreeBuilder
             return new Node('[]', null, []);
         }
 
-        $node            = new Node('array(' . \count($value) . ')', null, [], '[', ']', true);
-        $this->pending[] = [$node, $value, $level];
+        $node = new Node('array(' . \count($value) . ')', null, [], '[', ']', true, array_is_list($value));
+        $this->keep($node, $value, $level);
 
         return $node;
     }
@@ -156,7 +162,7 @@ final class TreeBuilder
      * @param  object              $value Object to read
      * @param  int                 $level Level its entries are at
      * @return Node
-     * @throws ReflectionException Declared by ReflectionFunction; a closure in hand always resolves
+     * @throws ReflectionException Declared by the reflection of closures and __debugInfo(); what is asked about always exists
      */
     private function objectNode(object $value, int $level): Node
     {
@@ -172,15 +178,9 @@ final class TreeBuilder
         }
 
         $head = ['@class' => $class, '@id' => $id];
-        // An object below the last level is shown without entries, so a later sight of it must not point here.
-        // Only the count is kept: many sights of one large object would otherwise hold its entries many times.
-        if ($level > self::MAX_DEPTH) {
-            $this->below[$id] ??= \count(self::entriesOf($value));
-            if ($this->below[$id] === 0) {
-                return new Node($label . ' {}', Style::Bold, $head);
-            }
-            $node      = new Node($label, Style::Bold, $head, '{', '}');
-            $node->cut = $this->below[$id];
+        $node = new Node($label, Style::Bold, $head, '{', '}');
+        if (isset($this->unshown[$id])) {
+            $node->cut = $this->unshown[$id];
 
             return $node;
         }
@@ -190,9 +190,12 @@ final class TreeBuilder
             return new Node($label . ' {}', Style::Bold, $head);
         }
 
-        $this->seen[$id] = true;
-        $node            = new Node($label, Style::Bold, $head, '{', '}');
-        $this->pending[] = [$node, $entries, $level];
+        // A later sight of an object shown without entries must not point here.
+        if ($this->keep($node, $entries, $level)) {
+            $this->seen[$id] = true;
+        } else {
+            $this->unshown[$id] = $node->cut;
+        }
 
         return $node;
     }
@@ -202,7 +205,7 @@ final class TreeBuilder
      *
      * @param  object                  $value Object to read
      * @return array<array-key, mixed>
-     * @throws ReflectionException     Declared by ReflectionFunction; a closure in hand always resolves
+     * @throws ReflectionException     Declared by the reflection of closures and __debugInfo(); what is asked about always exists
      */
     private static function entriesOf(object $value): array
     {
@@ -222,17 +225,15 @@ final class TreeBuilder
             return self::pairsOf($value);
         }
 
-        // method_exists() throws on an object whose class was missing when it was unserialized.
-        if ($value instanceof __PHP_Incomplete_Class) {
-            return (array) $value;
-        }
-        $hides = method_exists($value, '__debugInfo');
-        if (new ReflectionClass($value)->isUninitializedLazyObject($value)) {
+        // Reflection, as method_exists() asks the objects of some classes about another object, or throws.
+        $class = new ReflectionClass($value);
+        $hides = $class->hasMethod('__debugInfo');
+        if ($class->isUninitializedLazyObject($value)) {
             // __debugInfo() would initialize the object, and may be there to hide what the cast gives.
             return $hides ? [] : (array) $value;
         }
         if ($hides) {
-            $info = $value->__debugInfo();
+            $info = $class->getMethod('__debugInfo')->invoke($value);
 
             return \is_array($info) ? $info : [];
         }

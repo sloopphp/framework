@@ -36,6 +36,7 @@ final class Node
      * @param string     $open   Bracket before the entries, empty when the value has none
      * @param string     $close  Bracket after the entries
      * @param bool       $quoted Whether string keys are shown in quotes, as in an array
+     * @param bool       $list   Whether the entries are written to JSON as a list
      */
     public function __construct(
         public readonly string $label,
@@ -44,6 +45,7 @@ final class Node
         public readonly string $open = '',
         public readonly string $close = '',
         public readonly bool $quoted = false,
+        public readonly bool $list = false,
     ) {
     }
 
@@ -66,7 +68,7 @@ final class Node
             $cut = ['@cut' => $this->cut];
 
             // A list stays a list, with the mark as its last item.
-            return array_is_list($json) ? [...$json, $cut] : $json + $cut;
+            return $this->list ? [...$json, $cut] : $json + $cut;
         }
 
         return $json;

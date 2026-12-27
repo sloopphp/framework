@@ -38,7 +38,7 @@ final class Dumper
      * @param  bool                    $ends   Whether the script ends here, so that a response holds nothing after the dump
      * @return void
      * @throws JsonException           Declared by json_encode(); the tree holds nothing it refuses
-     * @throws ReflectionException     Declared by ReflectionFunction; a closure in hand always resolves
+     * @throws ReflectionException     Declared by the reflection of closures and __debugInfo(); what is asked about always exists
      * @throws RuntimeException        If PCRE fails on a value
      * @throws WriteException          If the terminal does not take the output and PHP reports it
      */
@@ -73,7 +73,7 @@ final class Dumper
     /**
      * Send the headers of a response that ends with a dump.
      *
-     * Does nothing when output has already sent the headers, and leaves the type alone when output waits in a buffer.
+     * Does nothing when output has already sent the headers, and keeps a type that was set for output still in a buffer.
      *
      * @param  Format $format Form of the dump
      * @return void
@@ -86,8 +86,9 @@ final class Dumper
 
         http_response_code(500);
         header('X-Content-Type-Options: nosniff');
-        // Output still in a buffer was written for the type the response has now: JSON read as HTML would run its tags.
-        if (array_sum(array_column(ob_get_status(true), 'buffer_used')) === 0) {
+        // Output still in a buffer was written for the type that was set: JSON read as HTML would run its tags.
+        $typed = preg_grep('/^Content-Type:/i', headers_list()) !== [];
+        if (!$typed || array_sum(array_column(ob_get_status(true), 'buffer_used')) === 0) {
             header('Content-Type: ' . ($format === Format::Html ? 'text/html; charset=utf-8' : 'application/json'));
         }
     }
@@ -100,7 +101,7 @@ final class Dumper
      * @param  string                  $place  File and line of the call
      * @return string
      * @throws JsonException           Declared by json_encode(); the tree holds nothing it refuses
-     * @throws ReflectionException     Declared by ReflectionFunction; a closure in hand always resolves
+     * @throws ReflectionException     Declared by the reflection of closures and __debugInfo(); what is asked about always exists
      */
     public static function format(array $values, Format $format, string $place): string
     {

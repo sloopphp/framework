@@ -105,7 +105,13 @@
         {
             "file": "src/Sloop/Debug/Dumper.php",
             "scope": "Dumper::sendHeaders",
-            "line": "if (array_sum(array_column(ob_get_status(true), 'buffer_used')) === 0) {",
+            "line": "$typed = preg_grep('/^Content-Type:/i', headers_list()) !== [];",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::sendHeaders",
+            "line": "if (!$typed || array_sum(array_column(ob_get_status(true), 'buffer_used')) === 0) {",
             "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
         },
         {

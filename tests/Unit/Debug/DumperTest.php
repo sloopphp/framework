@@ -9,6 +9,8 @@ use DateTimeImmutable;
 use DOMDocument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RecursiveArrayIterator;
+use RecursiveIteratorIterator;
 use ReflectionClass;
 use Sloop\Debug\Dumper;
 use Sloop\Debug\Format;
@@ -354,6 +356,54 @@ final class DumperTest extends TestCase
         $this->assertSame(0, $json['k1']);
     }
 
+    public function testAnArrayCutToNothingOrToItsFirstKeysStaysAnObject(): void
+    {
+        $full = range(1, TreeBuilder::MAX_ENTRIES);
+
+        $json = $this->decoded($full, ['k' => 1], [1]);
+        $this->assertIsArray($json);
+        $this->assertIsArray($json['values']);
+        $this->assertSame(['@cut' => 1], $json['values'][1]);
+        $this->assertSame([['@cut' => 1]], $json['values'][2]);
+
+        $json = $this->firstDecoded([...$full, 'k' => 1]);
+        $this->assertIsArray($json);
+        $this->assertSame(1, $json['@cut']);
+    }
+
+    public function testAnObjectCutToNothingIsNotReferredToLater(): void
+    {
+        $object = new ParentSubject();
+        $text   = $this->text(range(1, TreeBuilder::MAX_ENTRIES), $object, $object);
+
+        $this->assertSame(2, substr_count($text, " {\n  ... 3 more\n}\n"));
+        $this->assertStringNotContainsString('shown elsewhere', $text);
+    }
+
+    public function testManyLargeObjectsDoNotAddUp(): void
+    {
+        $values = [];
+        for ($n = 0; $n < 500; $n++) {
+            $values[] = new LargeSubject();
+        }
+
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $text   = $this->text($values);
+
+        $this->assertSame(500, substr_count($text, ' more'));
+        $this->assertLessThan(20_000_000, memory_get_peak_usage() - $before);
+    }
+
+    public function testAnIteratorThatForwardsMethodsShowsItsOwnProperties(): void
+    {
+        $value = new ForwardingSubject(new RecursiveArrayIterator([1]));
+        $this->assertStringEndsWith(" {\n  mine => 1\n}\n", $this->text($value));
+
+        $value = new ReflectionClass(ForwardingSubject::class)->newInstanceWithoutConstructor();
+        $this->assertStringEndsWith(" {\n  mine => 1\n}\n", $this->text($value));
+    }
+
     public function testLevelsOverTheLimitAreCut(): void
     {
         $value = ['last'];
@@ -550,6 +600,25 @@ final class HidingSubject
     public function __debugInfo(): array
     {
         return ['shown' => $this->password - 8];
+    }
+}
+
+/**
+ * @extends RecursiveIteratorIterator<RecursiveArrayIterator<int, int>>
+ */
+final class ForwardingSubject extends RecursiveIteratorIterator
+{
+    public int $mine = 1;
+}
+
+final class LargeSubject
+{
+    /**
+     * @return list<int>
+     */
+    public function __debugInfo(): array
+    {
+        return range(1, 5000);
     }
 }
 
