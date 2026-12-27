@@ -262,9 +262,17 @@ final class DumpTest extends TestCase
         $this->assertSame(['application/json'], $headers['content-type']);
     }
 
+    public function testDdReplacesATypeSetForOutputThatNeverCame(): void
+    {
+        [$status, $headers] = $this->request("header('Content-Type: application/json');\ndd(1);", 'text/html');
+
+        $this->assertSame(500, $status);
+        $this->assertSame(['text/html; charset=utf-8'], $headers['content-type']);
+    }
+
     public function testDdKeepsTheTypeOfOutputThatWaitsInABuffer(): void
     {
-        [$status, $headers, $body] = $this->request("header('Content-Type: application/json');\necho '\"<i>\"';\nob_start();\ndd(1);", 'text/html');
+        [$status, $headers, $body] = $this->request("header('content-type: application/json');\necho '\"<i>\"';\nob_start();\ndd(1);", 'text/html');
 
         $this->assertSame(500, $status);
         $this->assertSame(['application/json'], $headers['content-type']);
