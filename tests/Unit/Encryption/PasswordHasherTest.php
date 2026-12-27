@@ -9,9 +9,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Sloop\Encryption\PasswordAlgorithm;
 use Sloop\Encryption\PasswordHasher;
+use Sloop\Tests\Support\ThrowsAssertions;
 
 final class PasswordHasherTest extends TestCase
 {
+    use ThrowsAssertions;
+
     private static function bcrypt(): PasswordHasher
     {
         return new PasswordHasher(PasswordAlgorithm::Bcrypt, bcryptCost: 4);
@@ -372,5 +375,38 @@ final class PasswordHasherTest extends TestCase
         $this->assertSame(4294967295, new PasswordHasher(PasswordAlgorithm::Argon2id, argon2Memory: 4294967295)->argon2Memory);
         $this->assertSame(4294967295, new PasswordHasher(PasswordAlgorithm::Argon2id, argon2Time: 4294967295)->argon2Time);
         $this->assertSame(16777215, new PasswordHasher(PasswordAlgorithm::Argon2id, argon2Memory: 8 * 16777215, argon2Threads: 16777215)->argon2Threads);
+    }
+
+    /**
+     * @return iterable<string, array{string, list<mixed>}>
+     */
+    public static function callsWithAStoredHash(): iterable
+    {
+        yield 'verify without a password' => ['verify', [null, 'stored-hash']];
+        yield 'needsRehash with an array' => ['needsRehash', [['stored-hash']]];
+    }
+
+    /**
+     * @param list<mixed> $arguments
+     */
+    #[DataProvider('callsWithAStoredHash')]
+    public function testAStoredHashStaysOutOfTheTrace(string $method, array $arguments): void
+    {
+        // Without this, getTrace() carries no arguments and the assertion on them passes vacuously.
+        $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            $e = $this->assertThrows(
+                \TypeError::class,
+                static fn () => new \ReflectionMethod(PasswordHasher::class, $method)->invokeArgs(self::bcrypt(), $arguments),
+            );
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $ignoreArgs);
+        }
+
+        $traced = $e->getTrace()[0]['args'] ?? [];
+
+        $this->assertCount(\count($arguments), $traced);
+        $this->assertContainsOnlyInstancesOf(\SensitiveParameterValue::class, $traced);
     }
 }

@@ -125,7 +125,7 @@ final readonly class PasswordHasher
      * @param  string $hash     Stored hash
      * @return bool   False when the password does not match, the hash is malformed or in another format, or the hash is a bcrypt hash and the password is longer than 72 bytes or contains NUL
      */
-    public function verify(#[\SensitiveParameter] string $password, string $hash): bool
+    public function verify(#[\SensitiveParameter] string $password, #[\SensitiveParameter] string $hash): bool
     {
         if (self::isBcryptHash($hash)) {
             if (!self::fitsBcrypt($password)) {
@@ -146,7 +146,7 @@ final readonly class PasswordHasher
      * @param  string $hash Stored hash
      * @return bool
      */
-    public function needsRehash(string $hash): bool
+    public function needsRehash(#[\SensitiveParameter] string $hash): bool
     {
         return password_needs_rehash($hash, $this->algorithm->phpAlgorithm(), $this->options());
     }
@@ -172,7 +172,7 @@ final readonly class PasswordHasher
      * @param  string $hash Stored hash
      * @return bool
      */
-    private static function isBcryptHash(string $hash): bool
+    private static function isBcryptHash(#[\SensitiveParameter] string $hash): bool
     {
         return str_starts_with($hash, '$2a$') || str_starts_with($hash, '$2b$') || str_starts_with($hash, '$2y$');
     }

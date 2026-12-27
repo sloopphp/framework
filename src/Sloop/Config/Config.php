@@ -245,14 +245,14 @@ final class Config
      * Build the exception for a value of the wrong type.
      *
      * The message names the key and the types, not the value, which may be
-     * a secret such as a password.
+     * a secret such as a password. The attribute keeps it out of the trace.
      *
      * @param  string                 $key      Dot-notated configuration key
      * @param  string                 $expected Description of the expected type, with its article
      * @param  mixed                  $value    Value found under the key
      * @return InvalidConfigException
      */
-    private static function wrongType(string $key, string $expected, mixed $value): InvalidConfigException
+    private static function wrongType(string $key, string $expected, #[\SensitiveParameter] mixed $value): InvalidConfigException
     {
         return new InvalidConfigException(
             'Config ' . $key . ' must be ' . $expected . ', ' . get_debug_type($value) . ' given.'
