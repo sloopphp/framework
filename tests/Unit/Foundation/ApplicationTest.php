@@ -1387,6 +1387,46 @@ final class ApplicationTest extends TestCase
         $this->assertTrue($handler->hasWarningThatContains('Order already shipped'));
     }
 
+    public function testAMessageThatIsNotUtf8KeepsTheStatusOfTheException(): void
+    {
+        // JSON cannot carry the byte, so the response would become a 500 for
+        // the failed encoding unless the message is repaired first.
+        $this->writeRoutes('<?php
+            $router->get("/file", \Sloop\Tests\Unit\Foundation\Stub\ThrowingController::class, "brokenText");
+        ');
+
+        $app     = new Application($this->tmpDir);
+        $handler = $this->captureLog($app);
+
+        $response = $app->run($this->createRequest('GET', '/file'));
+
+        $this->assertSame(409, $response->getStatusCode());
+        $this->assertSame(
+            ['error' => ['message' => "ファイルがありません: \u{FFFD}.txt", 'status' => 409]],
+            $this->decodeJsonBody($response),
+        );
+        $this->assertCount(1, $handler->getRecords());
+    }
+
+    public function testAMessageThatIsNotUtf8FromAGlobalMiddlewareIsStillAnswered(): void
+    {
+        file_put_contents(
+            $this->tmpDir . '/config/middleware.php',
+            '<?php return [\Sloop\Tests\Unit\Foundation\Stub\BrokenTextMiddleware::class];',
+        );
+
+        $app = new Application($this->tmpDir);
+        $this->captureLog($app);
+
+        $response = $app->run($this->createRequest('GET', '/file'));
+
+        $this->assertSame(409, $response->getStatusCode());
+        $this->assertSame(
+            ['error' => ['message' => "ファイルがありません: \u{FFFD}.txt", 'status' => 409]],
+            $this->decodeJsonBody($response),
+        );
+    }
+
     public function testGenericExceptionMessageIsNotExposedToTheClient(): void
     {
         // Non-Domain exception messages may embed internals (failed SQL,

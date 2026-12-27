@@ -65,6 +65,7 @@ use Sloop\Security\Exception\SecurityConfigException;
 use Sloop\Support\Arr;
 use Sloop\Support\Env;
 use Sloop\Validation\ValidationMessages;
+use UConverter;
 
 /**
  * Application bootstrap and HTTP request handler.
@@ -406,6 +407,9 @@ final class Application implements RequestHandlerInterface
      * QueryException, whose message embeds the failed SQL) are reduced to a
      * generic message so internals never reach the response body.
      *
+     * Bytes of an exposed message that are not UTF-8 are replaced with U+FFFD,
+     * since JSON cannot carry them.
+     *
      * @param  \Throwable         $e Uncaught exception propagated past all middleware
      * @return ResponseInterface
      * @throws \LogicException    When the entry registered as the response formatter is not one
@@ -428,7 +432,10 @@ final class Application implements RequestHandlerInterface
             $status = $e instanceof SloopException ? $e->statusCode : HttpStatus::InternalServerError;
         }
 
-        $message = $e instanceof DomainException ? $e->getMessage() : 'Server Error';
+        // Not mb_scrub(): what it writes in place of the bytes follows the
+        // mbstring settings of the process.
+        $exposed = $e instanceof DomainException ? UConverter::transcode($e->getMessage(), 'UTF-8', 'UTF-8') : null;
+        $message = \is_string($exposed) ? $exposed : 'Server Error';
 
         return $this->resolveFormatter()->error($message, $status);
     }
