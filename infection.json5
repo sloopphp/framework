@@ -80,7 +80,11 @@
                 // CorsMiddleware::__construct builds the set of allowed origins the
                 // same way, read by isOriginAllowed() only through isset(). Pinned
                 // to the line: the true set for the wildcard above it is killed.
-                "Sloop\\Http\\Middleware\\CorsMiddleware::__construct::99"
+                "Sloop\\Http\\Middleware\\CorsMiddleware::__construct::99",
+                // TreeBuilder::objectNode builds the set of objects already shown,
+                // read only through isset(). Pinned to the line: the true of
+                // '@seen' above it is killed.
+                "Sloop\\Debug\\TreeBuilder::objectNode::195"
             ]
         },
         "LogicalOrAllSubExprNegation": {
@@ -522,7 +526,11 @@
                 // Path::join returns the base for an empty path. The fall-through
                 // splits the empty string into one empty segment, which is
                 // dropped, finds no trailing separator, and returns the base too.
-                "Sloop\\Foundation\\Path::join::210"
+                "Sloop\\Foundation\\Path::join::210",
+                // Node::toJson returns early for a value that is no array. Such
+                // a node has no entries and no cut, so the fall-through adds
+                // nothing and returns the same value on the last line.
+                "Sloop\\Debug\\Node::toJson::61"
             ]
         },
         "UnwrapStrReplace": {

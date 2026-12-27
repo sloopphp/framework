@@ -215,6 +215,16 @@
             "line": "orders:       $thenBy === null ? $this->orders : [...$this->orders, $thenBy],",
             "nth": 0,
             "count": 1
+        },
+        "Sloop\\Debug\\TreeBuilder::objectNode::195": {
+            "line": "$this->seen[$id] = true;",
+            "nth": 0,
+            "count": 1
+        },
+        "Sloop\\Debug\\Node::toJson::61": {
+            "line": "return $json;",
+            "nth": 0,
+            "count": 2
         }
     }
 }

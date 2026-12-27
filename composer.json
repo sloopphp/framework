@@ -27,7 +27,8 @@
         "psr/http-message": "^2.0",
         "psr/http-server-handler": "^1.0",
         "psr/http-server-middleware": "^1.0",
-        "psr/log": "^3.0"
+        "psr/log": "^3.0",
+        "sloopphp/terminal": "dev-main"
     },
     "require-dev": {
         "ext-apcu": "*",
@@ -57,7 +58,8 @@
         "files": [
             "src/Sloop/Helpers/path.php",
             "src/Sloop/Helpers/env.php",
-            "src/Sloop/Helpers/html.php"
+            "src/Sloop/Helpers/html.php",
+            "src/Sloop/Helpers/dump.php"
         ]
     },
     "autoload-dev": {
@@ -83,5 +85,10 @@
             "infection/extension-installer": true,
             "phpstan/extension-installer": true
         }
-    }
+    },
+    "repositories": [{
+        "name": "terminal",
+        "type": "vcs",
+        "url": "https://github.com/sloopphp/terminal"
+    }]
 }

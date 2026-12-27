@@ -49,6 +49,78 @@
             "reason": "Runs only without the bcmath extension; the test environments have it."
         },
         {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::write",
+            "line": "$text = self::format($values, $format, $place);",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::write",
+            "line": "if ($ends) {",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::write",
+            "line": "self::sendHeaders($format);",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::write",
+            "line": "echo $text;",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::write",
+            "line": "return;",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::sendHeaders",
+            "line": "if (headers_sent()) {",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::sendHeaders",
+            "line": "return;",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::sendHeaders",
+            "line": "http_response_code(500);",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::sendHeaders",
+            "line": "header('X-Content-Type-Options: nosniff');",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::sendHeaders",
+            "line": "$typed = preg_grep('/^Content-Type:/i', headers_list()) !== [];",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::sendHeaders",
+            "line": "if (!$typed || array_sum(array_column(ob_get_status(true), 'buffer_used')) === 0) {",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Debug/Dumper.php",
+            "scope": "Dumper::sendHeaders",
+            "line": "header('Content-Type: ' . ($format === Format::Html ? 'text/html; charset=utf-8' : 'application/json'));",
+            "reason": "Runs only in a web request; DumpTest sends one to a server in another process, whose coverage is not collected."
+        },
+        {
             "file": "src/Sloop/Encryption/Encryptor.php",
             "scope": "Encryptor::sealGcm",
             "line": "throw new \\RuntimeException('OpenSSL failed to encrypt with ' . Cipher::Aes256Gcm->value . '.');",
@@ -83,6 +155,30 @@
             "scope": "Application::bootLog",
             "line": "throw new \\LogicException('Failed to resolve TraceContext from container.');",
             "reason": "Runs only if the container hands back another type for a binding the constructor registered just before; no test can change the binding in between."
+        },
+        {
+            "file": "src/Sloop/Helpers/dump.php",
+            "scope": "",
+            "line": "if (!function_exists('dump')) {",
+            "reason": "Runs when Composer loads the helper file, before PHPUnit starts collecting coverage."
+        },
+        {
+            "file": "src/Sloop/Helpers/dump.php",
+            "scope": "",
+            "line": "if (!function_exists('dd')) {",
+            "reason": "Runs when Composer loads the helper file, before PHPUnit starts collecting coverage."
+        },
+        {
+            "file": "src/Sloop/Helpers/dump.php",
+            "scope": "dd",
+            "line": "Dumper::write($values, true);",
+            "reason": "Ends the script; DumpTest runs it in another process, whose coverage is not collected."
+        },
+        {
+            "file": "src/Sloop/Helpers/dump.php",
+            "scope": "dd",
+            "line": "exit(1);",
+            "reason": "Ends the script; DumpTest runs it in another process, whose coverage is not collected."
         },
         {
             "file": "src/Sloop/Helpers/env.php",
