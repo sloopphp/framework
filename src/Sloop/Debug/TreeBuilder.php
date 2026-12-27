@@ -61,6 +61,13 @@ final class TreeBuilder
     private array $pending = [];
 
     /**
+     * How many entries each object below the last level has, by object id.
+     *
+     * @var array<int, int>
+     */
+    private array $below = [];
+
+    /**
      * Read the values.
      *
      * The levels are read one after another, so that a value with many entries
@@ -164,16 +171,26 @@ final class TreeBuilder
             return new Node($label . ' (shown elsewhere)', Style::Bold, ['@class' => $class, '@id' => $id, '@seen' => true]);
         }
 
+        $head = ['@class' => $class, '@id' => $id];
+        // An object below the last level is shown without entries, so a later sight of it must not point here.
+        // Only the count is kept: many sights of one large object would otherwise hold its entries many times.
+        if ($level > self::MAX_DEPTH) {
+            $this->below[$id] ??= \count(self::entriesOf($value));
+            if ($this->below[$id] === 0) {
+                return new Node($label . ' {}', Style::Bold, $head);
+            }
+            $node      = new Node($label, Style::Bold, $head, '{', '}');
+            $node->cut = $this->below[$id];
+
+            return $node;
+        }
+
         $entries = self::entriesOf($value);
-        $head    = ['@class' => $class, '@id' => $id];
         if ($entries === []) {
             return new Node($label . ' {}', Style::Bold, $head);
         }
 
-        // An object below the last level is shown without entries, so a later sight of it must not point here.
-        if ($level <= self::MAX_DEPTH) {
-            $this->seen[$id] = true;
-        }
+        $this->seen[$id] = true;
         $node            = new Node($label, Style::Bold, $head, '{', '}');
         $this->pending[] = [$node, $entries, $level];
 
@@ -202,26 +219,41 @@ final class TreeBuilder
             return ['object' => $value->get()];
         }
         if ($value instanceof WeakMap) {
-            $entries = [];
-            foreach ($value as $key => $entry) {
-                $entries[] = ['key' => $key, 'value' => $entry];
-            }
-
-            return $entries;
+            return self::pairsOf($value);
         }
 
-        // method_exists() throws on an object whose class was missing when it was unserialized. A lazy
-        // object is left as it is, as __debugInfo() would initialize it.
-        if ($value instanceof __PHP_Incomplete_Class || new ReflectionClass($value)->isUninitializedLazyObject($value)) {
+        // method_exists() throws on an object whose class was missing when it was unserialized.
+        if ($value instanceof __PHP_Incomplete_Class) {
             return (array) $value;
         }
-        if (method_exists($value, '__debugInfo')) {
+        $hides = method_exists($value, '__debugInfo');
+        if (new ReflectionClass($value)->isUninitializedLazyObject($value)) {
+            // __debugInfo() would initialize the object, and may be there to hide what the cast gives.
+            return $hides ? [] : (array) $value;
+        }
+        if ($hides) {
             $info = $value->__debugInfo();
 
             return \is_array($info) ? $info : [];
         }
 
         return (array) $value + self::uninitializedOf($value);
+    }
+
+    /**
+     * The keys and values of a map whose keys are objects.
+     *
+     * @param  WeakMap<object, mixed>                 $map Map to read
+     * @return list<array{key: object, value: mixed}>
+     */
+    private static function pairsOf(WeakMap $map): array
+    {
+        $pairs = [];
+        foreach ($map as $key => $value) {
+            $pairs[] = ['key' => $key, 'value' => $value];
+        }
+
+        return $pairs;
     }
 
     /**

@@ -224,6 +224,16 @@ final class DumpTest extends TestCase
         $this->assertStringEndsWith(':2","values":[1]}' . "\n{}", $body);
     }
 
+    public function testDdKeepsTheTypeOfOutputThatWaitsInABuffer(): void
+    {
+        [$status, $headers, $body] = $this->request("header('Content-Type: application/json');\necho '\"<i>\"';\nob_start();\ndd(1);", 'text/html');
+
+        $this->assertSame(500, $status);
+        $this->assertSame(['application/json'], $headers['content-type']);
+        $this->assertSame(['nosniff'], $headers['x-content-type-options']);
+        $this->assertStringStartsWith('"<i>"<pre>', $body);
+    }
+
     public function testDdAfterOutputThatSentTheHeadersOnlyWritesTheValues(): void
     {
         [$status, , $body] = $this->request("echo 'x';\nob_end_flush();\nflush();\ndd(1);", '*/*');

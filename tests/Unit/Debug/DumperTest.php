@@ -193,6 +193,22 @@ final class DumperTest extends TestCase
         $this->assertStringEndsWith(" {\n  shown => 1\n}\n", $this->text($value));
     }
 
+    public function testALazyObjectShowsTheValuesSetSoFarUnlessItsClassHidesThem(): void
+    {
+        $plain = new ReflectionClass(ParentSubject::class);
+        $value = $plain->newLazyGhost(static function (): void {
+        });
+        $plain->getProperty('secret')->setRawValueWithoutLazyInitialization($value, 7);
+        $this->assertStringContainsString(':private => 7', $this->text($value));
+        $this->assertTrue($plain->isUninitializedLazyObject($value));
+
+        $hiding = new ReflectionClass(HidingSubject::class);
+        $value  = $hiding->newLazyGhost(static function (): void {
+        });
+        $hiding->getProperty('password')->setRawValueWithoutLazyInitialization($value, 7);
+        $this->assertStringEndsWith(" {}\n", $this->text($value));
+    }
+
     public function testTypedPropertiesWithoutAValueAreShown(): void
     {
         $value = new UnfilledSubject();
@@ -362,6 +378,55 @@ final class DumperTest extends TestCase
         $this->assertStringNotContainsString('shown elsewhere', $this->text([$deep, $deep]));
     }
 
+    public function testManySightsOfALargeObjectBelowTheLastLevelDoNotAddUp(): void
+    {
+        $map  = new WeakMap();
+        $keys = [];
+        for ($n = 0; $n < 500; $n++) {
+            $keys[$n]       = new stdClass();
+            $map[$keys[$n]] = $n;
+        }
+        $deep = array_fill(0, 1000, $map);
+        for ($level = 1; $level < TreeBuilder::MAX_DEPTH; $level++) {
+            $deep = [$deep];
+        }
+
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $text   = $this->text($deep);
+
+        $this->assertSame(1000, substr_count($text, '... 500 more'));
+        $this->assertLessThan(20_000_000, memory_get_peak_usage() - $before);
+    }
+
+    public function testAnEmptyObjectBelowTheLastLevelHasEmptyBraces(): void
+    {
+        $object = new stdClass();
+        $deep   = $object;
+        for ($level = 0; $level < TreeBuilder::MAX_DEPTH; $level++) {
+            $deep = [$deep];
+        }
+
+        $this->assertStringContainsString('0 => stdClass #' . spl_object_id($object) . " {}\n", $this->text($deep));
+    }
+
+    public function testAnObjectBelowTheLastLevelIsReadOnce(): void
+    {
+        $object = new CountingSubject();
+        $deep   = [$object, $object, $object];
+        for ($level = 1; $level < TreeBuilder::MAX_DEPTH; $level++) {
+            $deep = [$deep];
+        }
+
+        $this->assertSame(3, substr_count($this->text($deep), '... 1 more'));
+        $this->assertSame(1, $object->reads);
+    }
+
+    public function testANameWithALineBreakStaysOnOneLine(): void
+    {
+        $this->assertSame(self::PLACE . "\na\\nb: 1\n", $this->text(...["a\nb" => 1]));
+    }
+
     public function testACallFromElsewhereHasNoPlace(): void
     {
         ob_start();
@@ -477,12 +542,29 @@ final class HidingSubject
 {
     public int $password = 9;
 
+    public int $other = 0;
+
     /**
      * @return array<string, int>
      */
     public function __debugInfo(): array
     {
         return ['shown' => $this->password - 8];
+    }
+}
+
+final class CountingSubject
+{
+    public int $reads = 0;
+
+    /**
+     * @return array<string, int>
+     */
+    public function __debugInfo(): array
+    {
+        $this->reads++;
+
+        return ['shown' => 1];
     }
 }
 

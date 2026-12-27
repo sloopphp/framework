@@ -71,9 +71,9 @@ final class Dumper
     }
 
     /**
-     * Send the headers of a response that holds nothing but dumps.
+     * Send the headers of a response that ends with a dump.
      *
-     * Does nothing when output has already sent the headers.
+     * Does nothing when output has already sent the headers, and leaves the type alone when output waits in a buffer.
      *
      * @param  Format $format Form of the dump
      * @return void
@@ -85,8 +85,11 @@ final class Dumper
         }
 
         http_response_code(500);
-        header('Content-Type: ' . ($format === Format::Html ? 'text/html; charset=utf-8' : 'application/json'));
         header('X-Content-Type-Options: nosniff');
+        // Output still in a buffer was written for the type the response has now: JSON read as HTML would run its tags.
+        if (array_sum(array_column(ob_get_status(true), 'buffer_used')) === 0) {
+            header('Content-Type: ' . ($format === Format::Html ? 'text/html; charset=utf-8' : 'application/json'));
+        }
     }
 
     /**
@@ -159,7 +162,7 @@ final class Dumper
     {
         yield [new Text($place, Style::Underline)];
         foreach ($nodes as $name => $node) {
-            yield from self::nodeLines($node, \is_string($name) ? $name . ': ' : '', '');
+            yield from self::nodeLines($node, \is_string($name) ? TreeBuilder::oneLine($name) . ': ' : '', '');
         }
     }
 

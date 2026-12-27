@@ -182,7 +182,7 @@
             "file": "src/Sloop/Debug/TreeBuilder.php",
             "method": "TreeBuilder::objectNode",
             "mutator": "TrueValue",
-            "diff": "-            $this->seen[$id] = true;\n+            $this->seen[$id] = false;"
+            "diff": "-        $this->seen[$id] = true;\n+        $this->seen[$id] = false;"
         },
         {
             "file": "src/Sloop/Encryption/Encryptor.php",
