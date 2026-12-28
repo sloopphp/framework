@@ -10,6 +10,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use SensitiveParameterValue;
 use Sloop\Config\Config;
 use Sloop\Config\InvalidConfigException;
 use Sloop\Tests\Support\ThrowsAssertions;
@@ -447,6 +448,28 @@ final class ConfigTest extends TestCase
 
         $this->assertFalse(Config::getBool('database.missing'));
         $this->assertTrue(Config::getBool('database.missing', true));
+    }
+
+    public function testAValueOfTheWrongTypeStaysOutOfTheTrace(): void
+    {
+        Config::load($this->fixturesPath);
+
+        // Without this, getTrace() carries no arguments and the assertion on them passes vacuously.
+        $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            $e = $this->assertThrows(
+                InvalidConfigException::class,
+                static fn () => Config::getInt('database.host'),
+            );
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $ignoreArgs);
+        }
+
+        $arguments = $e->getTrace()[0]['args'] ?? [];
+
+        $this->assertSame('database.host', $arguments[0] ?? null);
+        $this->assertInstanceOf(SensitiveParameterValue::class, $arguments[2] ?? null);
     }
 
     // ---------------------------------------------------------------

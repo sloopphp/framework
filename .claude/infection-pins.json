@@ -41,7 +41,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1405": {
+        "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1452": {
             "line": "static fn (int $maxLength): string|false => file_get_contents('php://input', false, null, 0, $maxLength),",
             "nth": 0,
             "count": 1
@@ -103,11 +103,6 @@
         },
         "Sloop\\Validation\\NumberParser::float::52": {
             "line": "return (float) $value;",
-            "nth": 0,
-            "count": 1
-        },
-        "Sloop\\Foundation\\Application::respond::363": {
-            "line": "return $this->withSecurityHeaders($serverRequest ?? new ServerRequest('GET', '/'), $this->renderException($e));",
             "nth": 0,
             "count": 1
         },
@@ -176,7 +171,7 @@
             "nth": 0,
             "count": 2
         },
-        "Sloop\\Foundation\\Application::dispatchRoute::292": {
+        "Sloop\\Foundation\\Application::dispatchRoute::303": {
             "line": "return $finalHandler->handle($request);",
             "nth": 0,
             "count": 1
