@@ -141,6 +141,37 @@ final class ExceptionDetailTest extends TestCase
         $this->assertSame("a\u{FFFD}b", ExceptionDetail::of(new RuntimeException("a\xFFb"))[0]['message']);
     }
 
+    public function testReplacesBytesOfNamesAndPathsThatAreNotUtf8(): void
+    {
+        $path = sys_get_temp_dir() . '/sloop_exception_detail_' . bin2hex(random_bytes(8)) . '.php';
+        // The exception names its own file: not every file system stores such a name.
+        file_put_contents($path, str_replace('@', "\xFF", '<?php
+            namespace Sloop\Tests\NotUtf8;
+            enum Kind@ { case One@; }
+            class Thing@ {}
+            class Failure@ extends \RuntimeException {
+                public function __construct() { $this->file = "/app/report@.php"; $this->line = 6; }
+            }
+            function fail@(mixed ...$values): Failure@ { return new Failure@(); }
+            return fail@(Kind@::One@, new Thing@());
+        '));
+        try {
+            $exception = require $path;
+        } finally {
+            unlink($path);
+        }
+        $this->assertInstanceOf(RuntimeException::class, $exception);
+
+        $detail = ExceptionDetail::of($exception)[0];
+
+        $this->assertSame("Sloop\\Tests\\NotUtf8\\Failure\u{FFFD}", $detail['class']);
+        $this->assertSame("/app/report\u{FFFD}.php:6", $detail['file']);
+        $this->assertStringEndsWith(
+            " Sloop\\Tests\\NotUtf8\\fail\u{FFFD}(Sloop\\Tests\\NotUtf8\\Kind\u{FFFD}::One\u{FFFD}, Sloop\\Tests\\NotUtf8\\Thing\u{FFFD})",
+            $detail['trace'][0],
+        );
+    }
+
     public function testNamesAnAnonymousClassWithoutItsPath(): void
     {
         $exception = new class ('boom') extends RuntimeException {
