@@ -41,7 +41,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1450": {
+        "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1452": {
             "line": "static fn (int $maxLength): string|false => file_get_contents('php://input', false, null, 0, $maxLength),",
             "nth": 0,
             "count": 1

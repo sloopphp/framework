@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sloop\Tests\Unit\Foundation;
 
 use Monolog\Handler\TestHandler;
+use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -13,6 +14,7 @@ use Sloop\Config\Config;
 use Sloop\Config\InvalidConfigException;
 use Sloop\Foundation\Application;
 use Sloop\Foundation\Path;
+use Sloop\Http\Response\ResponseFormatterInterface;
 use Sloop\Log\Log;
 use Sloop\Log\LogManager;
 use Sloop\Support\Env;
@@ -95,6 +97,7 @@ final class ApplicationDebugTest extends TestCase
         $this->assertSame(500, $response->getStatusCode());
         $this->assertSame('text/html; charset=utf-8', $response->getHeaderLine('Content-Type'));
         $this->assertSame('Accept', $response->getHeaderLine('Vary'));
+        $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
         $this->assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
         $this->assertStringContainsString('<h1>500 RuntimeException</h1>', $body);
         $this->assertStringContainsString('<pre>secret internal detail</pre>', $body);
@@ -110,6 +113,7 @@ final class ApplicationDebugTest extends TestCase
 
         $this->assertSame(500, $response->getStatusCode());
         $this->assertSame('Accept', $response->getHeaderLine('Vary'));
+        $this->assertSame('no-store', $response->getHeaderLine('Cache-Control'));
         $this->assertIsArray($body['error'] ?? null);
         $this->assertSame('secret internal detail', $body['error']['message'] ?? null);
         $this->assertSame(500, $body['error']['status'] ?? null);
@@ -120,6 +124,54 @@ final class ApplicationDebugTest extends TestCase
         $this->assertIsArray($body['error']['errors']['exception'][0]);
         $this->assertSame(['class', 'message', 'file', 'trace'], array_keys($body['error']['errors']['exception'][0]));
         $this->assertSame(\RuntimeException::class, $body['error']['errors']['exception'][0]['class']);
+    }
+
+    public function testTheDetailIsShownInProductionToo(): void
+    {
+        $this->writeConfig('app.php', '["debug" => true]');
+        $original = getenv('APP_ENV');
+        putenv('APP_ENV=production');
+        try {
+            $page = $this->get('/generic', self::BROWSER);
+            $this->resetState();
+            $json = $this->decodeJsonBody($this->get('/generic', '*/*'));
+        } finally {
+            putenv($original === false ? 'APP_ENV' : 'APP_ENV=' . $original);
+        }
+
+        $this->assertStringContainsString('<pre>secret internal detail</pre>', (string) $page->getBody());
+        $this->assertIsArray($json['error'] ?? null);
+        $this->assertSame('secret internal detail', $json['error']['message'] ?? null);
+    }
+
+    public function testKeepsTheVaryOfTheFormatterButNotItsCacheControl(): void
+    {
+        $this->writeConfig('app.php', '["debug" => true]');
+        $app = new Application($this->tmpDir);
+        $app->container->instance(ResponseFormatterInterface::class, new class () implements ResponseFormatterInterface {
+            public function getJsonOptions(): int
+            {
+                return 0;
+            }
+
+            public function success(mixed $data, array $meta = [], int $status = 200): ResponseInterface
+            {
+                return new Response($status);
+            }
+
+            public function error(string $message, int $status = 400, array $errors = []): ResponseInterface
+            {
+                return new Response($status, ['Vary' => 'Accept-Language', 'Cache-Control' => 'public, max-age=60']);
+            }
+        });
+        $manager = $app->container->get(LogManager::class);
+        $this->assertInstanceOf(LogManager::class, $manager);
+        $manager->channel()->setHandlers([new TestHandler()]);
+
+        $response = $app->run(new ServerRequest('GET', '/generic', ['Accept' => '*/*']));
+
+        $this->assertSame(['Accept-Language', 'Accept'], $response->getHeader('Vary'));
+        $this->assertSame(['no-store'], $response->getHeader('Cache-Control'));
     }
 
     public function testAMessageThatIsNotUtf8IsAnsweredInJsonWhenDebugIsTrue(): void
@@ -163,6 +215,7 @@ final class ApplicationDebugTest extends TestCase
 
         $this->assertSame(['error' => ['message' => 'Server Error', 'status' => 500]], $this->decodeJsonBody($response));
         $this->assertFalse($response->hasHeader('Vary'));
+        $this->assertFalse($response->hasHeader('Cache-Control'));
     }
 
     /**
@@ -185,6 +238,7 @@ final class ApplicationDebugTest extends TestCase
         $this->assertSame($status, $response->getStatusCode());
         $this->assertSame(['error' => ['message' => $message, 'status' => $status]], $this->decodeJsonBody($response));
         $this->assertFalse($response->hasHeader('Vary'));
+        $this->assertFalse($response->hasHeader('Cache-Control'));
     }
 
     public function testAnInputThatFailsValidationIsTheSameJsonWhenDebugIsTrue(): void

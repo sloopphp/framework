@@ -466,7 +466,9 @@ final class Application implements RequestHandlerInterface
      *
      * A request whose Accept header names text/html, as a browser's does,
      * gets a page. Any other gets the JSON of the response formatter, with
-     * the detail under the "exception" key of the errors.
+     * the detail under the "exception" key of the errors. No cache may keep
+     * either: app.debug can be true for the requests of one developer only,
+     * and a status such as 404 may be cached when nothing forbids it.
      *
      * @param  \Throwable             $e       Exception to describe
      * @param  int                    $status  HTTP status code of the response
@@ -482,7 +484,7 @@ final class Application implements RequestHandlerInterface
             ? new Response($status, ['Content-Type' => 'text/html; charset=utf-8'], ErrorPage::render($status, $details))
             : $this->resolveFormatter()->error($details[0]['message'], $status, ['exception' => $details]);
 
-        return $response->withAddedHeader('Vary', 'Accept');
+        return $response->withHeader('Cache-Control', 'no-store')->withAddedHeader('Vary', 'Accept');
     }
 
     /**

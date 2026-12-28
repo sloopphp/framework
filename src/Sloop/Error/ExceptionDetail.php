@@ -6,6 +6,7 @@ namespace Sloop\Error;
 
 use Throwable;
 use UConverter;
+use UnitEnum;
 
 /**
  * Describes an exception for a developer, in text any response can carry.
@@ -92,10 +93,11 @@ final class ExceptionDetail
     private static function argument(mixed $value): string
     {
         return match (true) {
-            \is_string($value) => self::quoted($value),
-            \is_array($value)  => 'array(' . \count($value) . ')',
-            \is_scalar($value) => var_export($value, true),
-            default            => self::utf8(get_debug_type($value)),
+            \is_string($value)         => self::quoted($value),
+            \is_array($value)          => 'array(' . \count($value) . ')',
+            \is_scalar($value)         => var_export($value, true),
+            $value instanceof UnitEnum => self::utf8($value::class . '::' . $value->name),
+            default                    => self::utf8(get_debug_type($value)),
         };
     }
 

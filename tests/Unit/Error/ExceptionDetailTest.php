@@ -8,6 +8,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Sloop\Error\ExceptionDetail;
+use Sloop\Tests\Unit\Validation\Stub\AppChars;
+use Sloop\Tests\Unit\Validation\Stub\Suit;
 
 final class ExceptionDetailTest extends TestCase
 {
@@ -86,6 +88,8 @@ final class ExceptionDetailTest extends TestCase
         yield 'not a number' => [\NAN, 'NAN'];
         yield 'array' => [['a' => 1, 'b' => 2], 'array(2)'];
         yield 'object' => [new \ArrayObject(), 'ArrayObject'];
+        yield 'enum case' => [Suit::Hearts, Suit::class . '::Hearts'];
+        yield 'backed enum case' => [AppChars::Greek, AppChars::class . '::Greek'];
         yield 'object of an anonymous class' => [new class () extends \ArrayObject {}, 'ArrayObject@anonymous'];
         yield 'string of the longest length kept' => ['い' . str_repeat('あ', 31), "'い" . str_repeat('あ', 31) . "'"];
         yield 'string one character longer' => ['い' . str_repeat('あ', 32), "'い" . str_repeat('あ', 31) . "...'"];
