@@ -77,9 +77,10 @@ abstract class TestCase extends PHPUnitTestCase
     /**
      * Make the application the test uses, with the entries it registers.
      *
-     * Requiring the file public/index.php makes its application from keeps
-     * the two the same. It is called for every test, so use require and not
-     * require_once.
+     * When public/index.php gets the application from a file such as
+     * bootstrap/app.php, return what that file returns, so that the tests run
+     * the same application. This method is called for every test, so read the
+     * file with require and not require_once.
      *
      * @return Application
      */
