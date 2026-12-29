@@ -120,7 +120,7 @@ final class TestResponseTest extends TestCase
             'same'                              => ['{"a":1,"b":null}', ['a' => 1, 'b' => null]],
             'keys in another order'             => ['{"b":1,"a":2}', ['a' => 2, 'b' => 1]],
             'nested keys in another order'      => ['{"d":[{"b":1,"a":2}]}', ['d' => [['a' => 2, 'b' => 1]]]],
-            'number keys mixed with name keys'  => ['{"2":1,"10":2,"1a":3}', ['1a' => 3, 10 => 2, 2 => 1]],
+            'number keys mixed with name keys'  => ['{"2":1,"10":2,"1a":3}', [10 => 2, '1a' => 3, 2 => 1]],
             'number keys turned'                => [
                 '{"0":0,"1":1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9,"10":10}',
                 array_reverse(range(0, 10), true),
