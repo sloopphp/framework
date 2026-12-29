@@ -41,7 +41,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1452": {
+        "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1454": {
             "line": "static fn (int $maxLength): string|false => file_get_contents('php://input', false, null, 0, $maxLength),",
             "nth": 0,
             "count": 1
@@ -171,7 +171,7 @@
             "nth": 0,
             "count": 2
         },
-        "Sloop\\Foundation\\Application::dispatchRoute::303": {
+        "Sloop\\Foundation\\Application::dispatchRoute::305": {
             "line": "return $finalHandler->handle($request);",
             "nth": 0,
             "count": 1

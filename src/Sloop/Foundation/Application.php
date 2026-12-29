@@ -116,9 +116,11 @@ final class Application implements RequestHandlerInterface
     /**
      * Largest request body read from php://input, in bytes.
      *
+     * @internal Read by Sloop\Testing\TestCase to put the same limit on the requests it sends.
+     *
      * @var int<1, max>
      */
-    private readonly int $maxBodySize;
+    public readonly int $maxBodySize;
 
     /**
      * Whether error responses carry the detail of an unexpected exception, from app.debug.

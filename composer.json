@@ -74,7 +74,8 @@
     },
     "suggest": {
         "ext-bcmath": "Needed by DecimalRule::asNumber() and CastMode::Full to hand out decimals as BcMath\\Number; without it, both are refused.",
-        "ext-apcu": "Backs ApcuDeadReplicaCache so dead-replica marks are shared across requests; falls back to per-request InMemoryDeadReplicaCache when not installed."
+        "ext-apcu": "Backs ApcuDeadReplicaCache so dead-replica marks are shared across requests; falls back to per-request InMemoryDeadReplicaCache when not installed.",
+        "phpunit/phpunit": "Needed in require-dev by the test base class Sloop\\Testing\\TestCase and by TestResponse."
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
