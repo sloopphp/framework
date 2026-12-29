@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Sloop\Testing;
 
+use Closure;
 use InvalidArgumentException;
+use Nyholm\Psr7\Stream;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\ExpectationFailedException;
 use Psr\Http\Message\ResponseInterface;
@@ -19,16 +21,45 @@ use Sloop\Support\Arr;
 final readonly class TestResponse
 {
     /**
+     * The response, with a body that can be read again.
+     *
+     * @var ResponseInterface
+     */
+    private ResponseInterface $response;
+
+    /**
+     * The whole body.
+     *
+     * @var string
+     */
+    private string $body;
+
+    /**
      * Wrap a response, such as one Application::run() returned.
+     *
+     * The body is read here, once, since a stream such as the output of a
+     * process cannot be read a second time.
      *
      * @param ResponseInterface $response Response to check
      */
-    public function __construct(private ResponseInterface $response)
+    public function __construct(ResponseInterface $response)
     {
+        $stream     = $response->getBody();
+        $this->body = (string) $stream;
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        } else {
+            $response = $response->withBody(Stream::create($this->body));
+        }
+
+        $this->response = $response;
     }
 
     /**
      * The PSR-7 response.
+     *
+     * A body that could be read only once is replaced with a copy that can be
+     * read again.
      *
      * @return ResponseInterface
      */
@@ -46,9 +77,9 @@ final readonly class TestResponse
      */
     public function assertStatus(int $expected): self
     {
-        Assert::assertSame($expected, $this->response->getStatusCode(), $this->withBody('The status code is not the expected one.'));
-
-        return $this;
+        return $this->check(function () use ($expected): void {
+            Assert::assertSame($expected, $this->response->getStatusCode(), 'The status code is not the expected one.');
+        });
     }
 
     /**
@@ -65,10 +96,10 @@ final readonly class TestResponse
      */
     public function assertHeader(string $name, string $expected): self
     {
-        Assert::assertTrue($this->response->hasHeader($name), $this->withBody('The response has no "' . $name . '" header.'));
-        Assert::assertSame($expected, $this->response->getHeaderLine($name), $this->withBody('The "' . $name . '" header has another value.'));
-
-        return $this;
+        return $this->check(function () use ($name, $expected): void {
+            Assert::assertTrue($this->response->hasHeader($name), 'The response has no "' . $name . '" header.');
+            Assert::assertSame($expected, $this->response->getHeaderLine($name), 'The "' . $name . '" header has another value.');
+        });
     }
 
     /**
@@ -87,10 +118,12 @@ final readonly class TestResponse
      */
     public function assertJson(array $expected): self
     {
-        Assert::assertSame(self::sorted($expected), self::sorted($this->json()), $this->withBody('The JSON is not the expected one.'));
-        $this->assertSameKinds($expected, $this->decoded(false), '');
+        $json = $this->json();
 
-        return $this;
+        return $this->check(function () use ($expected, $json): void {
+            Assert::assertSame(self::sorted($expected), self::sorted($json), 'The JSON is not the expected one.');
+            self::assertSameKinds($expected, $this->decoded(false), '');
+        });
     }
 
     /**
@@ -107,17 +140,18 @@ final readonly class TestResponse
     public function assertJsonPath(string $path, mixed $expected): self
     {
         $json = $this->json();
-        Assert::assertTrue(Arr::has($json, $path), $this->withBody('The JSON has no "' . $path . '".'));
-        Assert::assertSame(self::sorted($expected), self::sorted(Arr::get($json, $path)), $this->withBody('The JSON has another value at "' . $path . '".'));
 
-        // The same steps as Arr::get(), through objects.
-        $place = $this->decoded(false);
-        foreach (\array_key_exists($path, $json) ? [$path] : explode('.', $path) as $segment) {
-            $place = ((array) $place)[$segment] ?? null;
-        }
-        $this->assertSameKinds($expected, $place, $path . '.');
+        return $this->check(function () use ($path, $expected, $json): void {
+            Assert::assertTrue(Arr::has($json, $path), 'The JSON has no "' . $path . '".');
+            Assert::assertSame(self::sorted($expected), self::sorted(Arr::get($json, $path)), 'The JSON has another value at "' . $path . '".');
 
-        return $this;
+            // The same steps as Arr::get(), through objects.
+            $place = $this->decoded(false);
+            foreach (\array_key_exists($path, $json) ? [$path] : explode('.', $path) as $segment) {
+                $place = ((array) $place)[$segment] ?? null;
+            }
+            self::assertSameKinds($expected, $place, $path . '.');
+        });
     }
 
     /**
@@ -139,9 +173,11 @@ final readonly class TestResponse
      */
     public function assertJsonStructure(array $structure): self
     {
-        $this->checkStructure($structure, $this->json(), $this->decoded(false), '');
+        $json = $this->json();
 
-        return $this;
+        return $this->check(function () use ($structure, $json): void {
+            self::checkStructure($structure, $json, $this->decoded(false), '');
+        });
     }
 
     /**
@@ -156,7 +192,11 @@ final readonly class TestResponse
     public function json(): array
     {
         $decoded = $this->decoded(true);
-        Assert::assertIsArray($decoded, $this->withBody('The body is not a JSON object or array.'));
+        try {
+            Assert::assertIsArray($decoded, 'The body is not a JSON object or array.');
+        } catch (ExpectationFailedException $failure) {
+            throw $this->withBody($failure);
+        }
 
         return $decoded;
     }
@@ -169,7 +209,7 @@ final readonly class TestResponse
      */
     private function decoded(bool $associative): mixed
     {
-        return json_decode((string) $this->response->getBody(), $associative, flags: \JSON_BIGINT_AS_STRING);
+        return json_decode($this->body, $associative, flags: \JSON_BIGINT_AS_STRING);
     }
 
     /**
@@ -186,7 +226,7 @@ final readonly class TestResponse
      * @return void
      * @throws ExpectationFailedException If one is an array and the other an object
      */
-    private function assertSameKinds(mixed $expected, mixed $actual, string $prefix): void
+    private static function assertSameKinds(mixed $expected, mixed $actual, string $prefix): void
     {
         if (!\is_array($expected) || $expected === [] || $actual === null) {
             return;
@@ -196,11 +236,11 @@ final readonly class TestResponse
         Assert::assertSame(
             $list,
             \is_array($actual),
-            $this->withBody('The JSON has ' . ($list ? 'an object where a list' : 'a list where an object') . ' is expected at "' . rtrim($prefix, '.') . '".'),
+            'The JSON has ' . ($list ? 'an object where a list' : 'a list where an object') . ' is expected at "' . rtrim($prefix, '.') . '".',
         );
         $values = (array) $actual;
         foreach ($expected as $key => $value) {
-            $this->assertSameKinds($value, $values[$key], $prefix . $key . '.');
+            self::assertSameKinds($value, $values[$key], $prefix . $key . '.');
         }
     }
 
@@ -215,11 +255,11 @@ final readonly class TestResponse
      * @throws ExpectationFailedException If a key is missing, a place that must hold keys does not hold an object or a list, or a place given '*' holds an object with keys
      * @throws InvalidArgumentException   If the structure holds something other than key names and nested structures
      */
-    private function checkStructure(array $structure, array $json, mixed $place, string $prefix): void
+    private static function checkStructure(array $structure, array $json, mixed $place, string $prefix): void
     {
         foreach ($structure as $key => $inside) {
             if (\is_int($key) && \is_string($inside)) {
-                Assert::assertArrayHasKey($inside, $json, $this->withBody('The JSON has no "' . $prefix . $inside . '".'));
+                Assert::assertArrayHasKey($inside, $json, 'The JSON has no "' . $prefix . $inside . '".');
 
                 continue;
             }
@@ -229,14 +269,14 @@ final readonly class TestResponse
             }
 
             if ($key === '*') {
-                $this->assertList($json, $place, $prefix);
+                self::assertList($json, $place, $prefix);
             } else {
-                Assert::assertArrayHasKey($key, $json, $this->withBody('The JSON has no "' . $prefix . $key . '".'));
+                Assert::assertArrayHasKey($key, $json, 'The JSON has no "' . $prefix . $key . '".');
             }
 
             foreach ($key === '*' ? $json : [$key => $json[$key]] as $name => $value) {
-                Assert::assertIsArray($value, $this->withBody('The JSON has no object or list at "' . $prefix . $name . '".'));
-                $this->checkStructure($inside, $value, ((array) $place)[$name] ?? null, $prefix . $name . '.');
+                Assert::assertIsArray($value, 'The JSON has no object or list at "' . $prefix . $name . '".');
+                self::checkStructure($inside, $value, ((array) $place)[$name] ?? null, $prefix . $name . '.');
             }
         }
     }
@@ -250,11 +290,11 @@ final readonly class TestResponse
      * @return void
      * @throws ExpectationFailedException If it is an object with keys
      */
-    private function assertList(array $json, mixed $place, string $prefix): void
+    private static function assertList(array $json, mixed $place, string $prefix): void
     {
         Assert::assertTrue(
             $json === [] || ($place === null ? array_is_list($json) : \is_array($place)),
-            $this->withBody('The JSON has an object where a list is expected at "' . rtrim($prefix, '.') . '".'),
+            'The JSON has an object where a list is expected at "' . rtrim($prefix, '.') . '".',
         );
     }
 
@@ -270,21 +310,40 @@ final readonly class TestResponse
             return $value;
         }
 
-        if (!array_is_list($value)) {
-            ksort($value, \SORT_STRING);
-        }
+        // Numbers are kept in their own order for the diff a failed check shows.
+        ksort($value, array_filter(array_keys($value), is_string(...)) === [] ? \SORT_NUMERIC : \SORT_STRING);
 
         return array_map(self::sorted(...), $value);
     }
 
     /**
-     * Add the response body to the message of a failed check.
+     * Run a check, adding the response body to its message only if it fails.
      *
-     * @param  string $message What was wrong
-     * @return string
+     * @param-immediately-invoked-callable $check
+     *
+     * @param  Closure(): void            $check Assertions to make
+     * @return self
+     * @throws ExpectationFailedException If one of the assertions fails
      */
-    private function withBody(string $message): string
+    private function check(Closure $check): self
     {
-        return $message . "\nResponse body:\n" . $this->response->getBody();
+        try {
+            $check();
+        } catch (ExpectationFailedException $failure) {
+            throw $this->withBody($failure);
+        }
+
+        return $this;
+    }
+
+    /**
+     * The failure of a check with the response body added to its message.
+     *
+     * @param  ExpectationFailedException $failure What was wrong
+     * @return ExpectationFailedException
+     */
+    private function withBody(ExpectationFailedException $failure): ExpectationFailedException
+    {
+        return new ExpectationFailedException($failure->getMessage() . "\nResponse body:\n" . $this->body, $failure->getComparisonFailure());
     }
 }

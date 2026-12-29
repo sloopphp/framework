@@ -10,6 +10,7 @@ use Nyholm\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\StreamInterface;
 use Sloop\Testing\TestResponse;
 use Sloop\Tests\Support\ThrowsAssertions;
 
@@ -20,6 +21,15 @@ final class TestResponseTest extends TestCase
     private function response(string $body): TestResponse
     {
         return new TestResponse(new Response(200, ['X-Kind' => ['a', 'b'], 'X-Empty' => ''], $body));
+    }
+
+    private function readOnce(string $body): TestResponse
+    {
+        $stream = $this->createStub(StreamInterface::class);
+        $stream->method('isSeekable')->willReturn(false);
+        $stream->method('__toString')->willReturn($body, '');
+
+        return new TestResponse(new Response(200, [], $stream));
     }
 
     // assertThrows() rethrows assertion failures, which are what is expected here.
@@ -34,11 +44,37 @@ final class TestResponseTest extends TestCase
         self::fail('The check passed.');
     }
 
+    private function assertShows(string $reason, string $body, string $message): void
+    {
+        $this->assertStringStartsWith($reason . "\n", $message);
+        $this->assertStringEndsWith("\nResponse body:\n" . $body, $message);
+        $this->assertSame(1, substr_count($message, 'Response body:'));
+    }
+
     public function testGivesBackTheWrappedResponse(): void
     {
         $psr = new Response();
 
         $this->assertSame($psr, new TestResponse($psr)->psrResponse());
+    }
+
+    public function testTheBodyOfTheWrappedResponseIsLeftAtItsStart(): void
+    {
+        $response = $this->response('{"a":1}')->assertStatus(200);
+
+        $this->assertSame('{"a":1}', $response->psrResponse()->getBody()->getContents());
+    }
+
+    public function testBodyThatCanBeReadOnlyOnceIsCheckedLikeAnyOther(): void
+    {
+        $response = $this->readOnce('{"a":{"0":1}}')->assertStatus(200)->assertJsonStructure(['a']);
+
+        $this->assertStringEndsWith(
+            "\nResponse body:\n" . '{"a":{"0":1}}',
+            $this->failureOf(static fn () => $response->assertJson(['a' => [1]])),
+        );
+        $this->assertSame('{"a":{"0":1}}', $response->psrResponse()->getBody()->getContents());
+        $this->assertSame('{"a":{"0":1}}', (string) $response->psrResponse()->getBody());
     }
 
     public function testEveryCheckReturnsTheSameObject(): void
@@ -56,8 +92,7 @@ final class TestResponseTest extends TestCase
     {
         $message = $this->failureOf(fn () => $this->response('{"error":"taken"}')->assertStatus(201));
 
-        $this->assertStringContainsString('The status code is not the expected one.', $message);
-        $this->assertStringContainsString("Response body:\n" . '{"error":"taken"}', $message);
+        $this->assertShows('The status code is not the expected one.', '{"error":"taken"}', $message);
     }
 
     public function testHeaderNameIgnoresCaseAndTheWholeValueIsCompared(): void
@@ -88,6 +123,10 @@ final class TestResponseTest extends TestCase
             'keys in another order'             => ['{"b":1,"a":2}', ['a' => 2, 'b' => 1]],
             'nested keys in another order'      => ['{"d":[{"b":1,"a":2}]}', ['d' => [['a' => 2, 'b' => 1]]]],
             'number keys mixed with name keys'  => ['{"10":1,"9a":2,"x":3}', ['x' => 3, '9a' => 2, 10 => 1]],
+            'number keys turned'                => [
+                '{"0":0,"1":1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9,"10":10}',
+                array_reverse(range(0, 10), true),
+            ],
             'empty object and empty list'       => ['{}', []],
             'integer beyond the int range'      => ['{"a":12345678901234567890}', ['a' => '12345678901234567890']],
         ];
@@ -125,7 +164,21 @@ final class TestResponseTest extends TestCase
     {
         $message = $this->failureOf(fn () => $this->response($body)->assertJson($expected));
 
-        $this->assertStringContainsString("The JSON is not the expected one.\nResponse body:\n" . $body, $message);
+        $this->assertShows('The JSON is not the expected one.', $body, $message);
+    }
+
+    public function testDifferenceOfALongListIsShownInItsOrder(): void
+    {
+        $failure = null;
+        try {
+            $this->response('[0,1,2,3,4,5,6,7,8,9,10]')->assertJson([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11]);
+        } catch (ExpectationFailedException $e) {
+            $failure = $e->getComparisonFailure();
+        }
+
+        $this->assertNotNull($failure);
+        $this->assertMatchesRegularExpression('/ 9 => 9,\s+10 => 11,/', $failure->getExpectedAsString());
+        $this->assertMatchesRegularExpression('/ 9 => 9,\s+10 => 10,/', $failure->getActualAsString());
     }
 
     /**
@@ -146,10 +199,9 @@ final class TestResponseTest extends TestCase
             static fn (TestResponse $response): TestResponse => $response->assertJsonStructure([]),
         ];
         foreach ($checks as $check) {
-            $this->assertStringContainsString(
-                "The body is not a JSON object or array.\nResponse body:\n" . $body,
-                $this->failureOf(fn () => $check($this->response($body))),
-            );
+            $message = $this->failureOf(fn () => $check($this->response($body)));
+
+            $this->assertShows('The body is not a JSON object or array.', $body, $message);
         }
     }
 
@@ -174,7 +226,7 @@ final class TestResponseTest extends TestCase
     {
         $message = $this->failureOf(fn () => $this->response($body)->assertJson($expected));
 
-        $this->assertStringContainsString('The JSON has ' . $shown . "\nResponse body:\n" . $body, $message);
+        $this->assertShows('The JSON has ' . $shown, $body, $message);
     }
 
     public function testListAndObjectAtAPathAreNotEqual(): void
@@ -256,14 +308,14 @@ final class TestResponseTest extends TestCase
     {
         $message = $this->failureOf(fn () => $this->response('{"a":{}}')->assertJsonPath('a.b', null));
 
-        $this->assertStringContainsString("The JSON has no \"a.b\".\nResponse body:\n" . '{"a":{}}', $message);
+        $this->assertShows('The JSON has no "a.b".', '{"a":{}}', $message);
     }
 
     public function testJsonPathWithAnotherValueOrTypeFails(): void
     {
         $message = $this->failureOf(fn () => $this->response('{"a":1}')->assertJsonPath('a', '1'));
 
-        $this->assertStringContainsString("The JSON has another value at \"a\".\nResponse body:\n" . '{"a":1}', $message);
+        $this->assertShows('The JSON has another value at "a".', '{"a":1}', $message);
     }
 
     public function testStructureAllowsKeysItDoesNotName(): void
@@ -302,7 +354,7 @@ final class TestResponseTest extends TestCase
     {
         $message = $this->failureOf(fn () => $this->response($body)->assertJsonStructure($structure));
 
-        $this->assertStringContainsString($expected . "\nResponse body:\n" . $body, $message);
+        $this->assertShows($expected, $body, $message);
     }
 
     public function testStructureWithAValueInsteadOfKeysIsRefused(): void

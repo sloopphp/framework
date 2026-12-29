@@ -13,9 +13,11 @@ use Monolog\Handler\NullHandler;
 use Monolog\Handler\TestHandler;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\After;
+use PHPUnit\Framework\Attributes\AfterClass;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Clock\ClockInterface;
+use ReflectionMethod;
 use ReflectionProperty;
 use Sloop\Clock\FrozenClock;
 use Sloop\Clock\SystemClock;
@@ -395,6 +397,10 @@ final class TestCaseTest extends TestCase
 
     public function testStateIsForgottenAfterTheClassToo(): void
     {
+        // Without the attribute PHPUnit would not call the method.
+        $attributes = new ReflectionMethod(TestCase::class, 'forgetSloopApplication')->getAttributes(AfterClass::class);
+        $this->assertSame([\PHP_INT_MIN], array_map(static fn ($attribute): int => $attribute->newInstance()->priority(), $attributes));
+
         self::forgetSloopApplication();
 
         $this->assertFalse(Config::isLoaded());
