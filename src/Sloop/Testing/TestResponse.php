@@ -10,6 +10,7 @@ use Nyholm\Psr7\Stream;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\ExpectationFailedException;
 use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
 use Sloop\Support\Arr;
 
 /**
@@ -40,7 +41,8 @@ final readonly class TestResponse
      * The body is read here, once, since a stream such as the output of a
      * process cannot be read a second time.
      *
-     * @param ResponseInterface $response Response to check
+     * @param  ResponseInterface $response Response to check
+     * @throws RuntimeException  If the body cannot be read or rewound
      */
     public function __construct(ResponseInterface $response)
     {
@@ -257,6 +259,7 @@ final readonly class TestResponse
      */
     private static function checkStructure(array $structure, array $json, mixed $place, string $prefix): void
     {
+        $places = (array) $place;
         foreach ($structure as $key => $inside) {
             if (\is_int($key) && \is_string($inside)) {
                 Assert::assertArrayHasKey($inside, $json, 'The JSON has no "' . $prefix . $inside . '".');
@@ -276,7 +279,7 @@ final readonly class TestResponse
 
             foreach ($key === '*' ? $json : [$key => $json[$key]] as $name => $value) {
                 Assert::assertIsArray($value, 'The JSON has no object or list at "' . $prefix . $name . '".');
-                self::checkStructure($inside, $value, ((array) $place)[$name] ?? null, $prefix . $name . '.');
+                self::checkStructure($inside, $value, $places[$name] ?? null, $prefix . $name . '.');
             }
         }
     }

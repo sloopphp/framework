@@ -99,18 +99,16 @@ final class TestResponseTest extends TestCase
     {
         $this->response('')->assertHeader('x-kind', 'a, b');
 
-        $this->assertStringContainsString(
-            'The "X-Kind" header has another value.',
-            $this->failureOf(fn () => $this->response('')->assertHeader('X-Kind', 'a')),
-        );
+        $message = $this->failureOf(fn () => $this->response('{"a":1}')->assertHeader('X-Kind', 'a'));
+
+        $this->assertShows('The "X-Kind" header has another value.', '{"a":1}', $message);
     }
 
     public function testMissingHeaderFailsEvenWhenAnEmptyValueIsExpected(): void
     {
-        $this->assertStringContainsString(
-            'The response has no "X-None" header.',
-            $this->failureOf(fn () => $this->response('')->assertHeader('X-None', '')),
-        );
+        $message = $this->failureOf(fn () => $this->response('{"a":1}')->assertHeader('X-None', ''));
+
+        $this->assertShows('The response has no "X-None" header.', '{"a":1}', $message);
     }
 
     /**
@@ -122,7 +120,7 @@ final class TestResponseTest extends TestCase
             'same'                              => ['{"a":1,"b":null}', ['a' => 1, 'b' => null]],
             'keys in another order'             => ['{"b":1,"a":2}', ['a' => 2, 'b' => 1]],
             'nested keys in another order'      => ['{"d":[{"b":1,"a":2}]}', ['d' => [['a' => 2, 'b' => 1]]]],
-            'number keys mixed with name keys'  => ['{"10":1,"9a":2,"x":3}', ['x' => 3, '9a' => 2, 10 => 1]],
+            'number keys mixed with name keys'  => ['{"2":1,"10":2,"1a":3}', ['1a' => 3, 10 => 2, 2 => 1]],
             'number keys turned'                => [
                 '{"0":0,"1":1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9,"10":10}',
                 array_reverse(range(0, 10), true),

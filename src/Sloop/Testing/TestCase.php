@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use RuntimeException;
 use Sloop\Config\Config;
 use Sloop\Container\ContainerException;
 use Sloop\Container\EntryNotFoundException;
@@ -106,7 +107,7 @@ abstract class TestCase extends PHPUnitTestCase
         $application = $this->createApplication();
 
         // Read after the application is made: createApplication() may load a
-        // .env file, and this is the value the config was chosen by.
+        // .env file.
         $environment = Env::get('APP_ENV');
         if ($environment !== self::ENVIRONMENT) {
             self::forgetApplicationState();
@@ -186,6 +187,7 @@ abstract class TestCase extends PHPUnitTestCase
      * @return TestResponse
      * @throws InvalidArgumentException     If more than one body is given, $form is given with a method that does not send a form or with another Content-Type, the headers name a Cookie or, with a method that sends a form, a multipart body, or the method, the URI or a header cannot be written
      * @throws JsonException                If $json cannot be encoded
+     * @throws RuntimeException             If the body of the response cannot be read or rewound
      * @throws LogicException               When the entry registered as the response formatter is not one while the application builds an error response
      * @throws ContainerException           When the response formatter cannot be resolved while the application builds an error response
      */
