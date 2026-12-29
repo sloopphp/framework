@@ -10,6 +10,7 @@ use JsonException;
 use LogicException;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\After;
+use PHPUnit\Framework\Attributes\AfterClass;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\TestCase as PHPUnitTestCase;
 use Psr\Clock\ClockInterface;
@@ -76,7 +77,8 @@ abstract class TestCase extends PHPUnitTestCase
      * Make the application the test uses, with the entries it registers.
      *
      * Requiring the file public/index.php makes its application from keeps
-     * the two the same.
+     * the two the same. It is called for every test, so use require and not
+     * require_once.
      *
      * @return Application
      */
@@ -96,13 +98,19 @@ abstract class TestCase extends PHPUnitTestCase
     #[Before(\PHP_INT_MAX)]
     final protected function bootSloopApplication(): void
     {
+        // PHPUnit calls tearDown() even after this method throws. It must not
+        // find an application there that was refused: a test that empties its
+        // tables in tearDown() would empty those of another environment.
+        unset($this->app, $this->testClock);
         self::forgetApplicationState();
-        $this->app = $this->createApplication();
+        $application = $this->createApplication();
 
         // Read after the application is made: createApplication() may load a
         // .env file, and this is the value the config was chosen by.
         $environment = Env::get('APP_ENV');
         if ($environment !== self::ENVIRONMENT) {
+            self::forgetApplicationState();
+
             throw new LogicException(
                 'Tests must run with APP_ENV set to "' . self::ENVIRONMENT . '", but it is '
                 . ($environment === null ? 'not set' : '"' . $environment . '"')
@@ -110,6 +118,7 @@ abstract class TestCase extends PHPUnitTestCase
             );
         }
 
+        $this->app       = $application;
         $this->testClock = new AdjustableClock($this->resolve(ClockInterface::class));
         $this->app->container->instance(ClockInterface::class, $this->testClock);
     }
@@ -118,10 +127,8 @@ abstract class TestCase extends PHPUnitTestCase
      * Drop the application after the test.
      *
      * The priority puts it after tearDown() and every other #[After] method.
-     * PHPUnit keeps every test object until the end of the run, so an
-     * application left in it would keep its database connections open. The
-     * application and its container refer to each other, so the connections
-     * close only when the cycle is collected.
+     * The application and its container refer to each other, so its database
+     * connections close only when the cycle is collected.
      *
      * @internal Called by PHPUnit.
      *
@@ -136,6 +143,23 @@ abstract class TestCase extends PHPUnitTestCase
     }
 
     /**
+     * Forget the last application of the class even when its test could not.
+     *
+     * PHPUnit skips the remaining #[After] methods when tearDown() throws. A
+     * class that does not extend this one would then run with the config and
+     * the log of the application.
+     *
+     * @internal Called by PHPUnit.
+     *
+     * @return void
+     */
+    #[AfterClass(\PHP_INT_MIN)]
+    final public static function forgetSloopApplication(): void
+    {
+        self::forgetApplicationState();
+    }
+
+    /**
      * Send a request to the application and return its response.
      *
      * The request passes through the middleware, routing and error handling
@@ -145,9 +169,13 @@ abstract class TestCase extends PHPUnitTestCase
      * and $body is sent as it is. The first two add the Content-Type.
      *
      * A form body reaches the application only with POST, PUT, PATCH and
-     * DELETE, as outside a test. Files and cookies are not sent; for those,
-     * pass a PSR-7 request to $this->app->run() and wrap the response in a
-     * TestResponse.
+     * DELETE, as outside a test. The client address is 127.0.0.1 and the Host
+     * is localhost, unless the headers or a full URI name another host. Files
+     * and cookies cannot be sent, and a Cookie header or a multipart body with
+     * one of those methods is refused. For those, or for another client
+     * address, pass a PSR-7 request to $this->app->run() and wrap the response
+     * in a TestResponse; run() does not parse the body of such a request, so
+     * give it the values with withParsedBody().
      *
      * @param  string                       $method  HTTP method, in upper case
      * @param  string                       $uri     Path, with a query string if any
@@ -156,7 +184,7 @@ abstract class TestCase extends PHPUnitTestCase
      * @param  string|null                  $body    Body to send as it is
      * @param  array<string, string>        $headers Header values by name; a Content-Type here replaces the one $json adds
      * @return TestResponse
-     * @throws InvalidArgumentException     If more than one body is given, $form is given with a method that does not send a form or with another Content-Type, or the URI or a header cannot be written
+     * @throws InvalidArgumentException     If more than one body is given, $form is given with a method that does not send a form or with another Content-Type, the headers name a Cookie or, with a method that sends a form, a multipart body, or the method, the URI or a header cannot be written
      * @throws JsonException                If $json cannot be encoded
      * @throws LogicException               When the entry registered as the response formatter is not one while the application builds an error response
      * @throws ContainerException           When the response formatter cannot be resolved while the application builds an error response
@@ -173,7 +201,17 @@ abstract class TestCase extends PHPUnitTestCase
             throw new InvalidArgumentException('Give only one of json, form and body.');
         }
 
-        $request = new ServerRequest($method, $uri, $headers);
+        // RFC 9112 section 3.2 requires a Host in every HTTP/1.1 request and
+        // RFC 3875 section 4.1.8 the client address from the server, so code
+        // reading them takes the path it takes outside a test.
+        $request = new ServerRequest($method, $uri, $headers, null, '1.1', ['REMOTE_ADDR' => '127.0.0.1']);
+        $request = $request->hasHeader('Host') ? $request : $request->withHeader('Host', 'localhost');
+
+        // PHP reads both of them outside a test; here they would go unread.
+        $multipart = self::mediaType($request) === 'multipart/form-data' && \in_array($request->getMethod(), self::FORM_METHODS, true);
+        if ($multipart || $request->hasHeader('Cookie')) {
+            throw new InvalidArgumentException('Cookies and multipart bodies are not read here. Pass a PSR-7 request to $this->app->run().');
+        }
 
         if ($json !== null) {
             $body    = json_encode($json, \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION);
@@ -241,9 +279,24 @@ abstract class TestCase extends PHPUnitTestCase
      */
     private static function carriesForm(ServerRequestInterface $request): bool
     {
-        $mediaType = strtolower(trim(explode(';', $request->getHeaderLine('Content-Type'))[0]));
+        return self::mediaType($request) === self::FORM_TYPE && \in_array($request->getMethod(), self::FORM_METHODS, true);
+    }
 
-        return $mediaType === self::FORM_TYPE && \in_array($request->getMethod(), self::FORM_METHODS, true);
+    /**
+     * The media type of the request, lowercased and without parameters.
+     *
+     * PHP reads the body of a POST and ends the type at a semicolon, a comma
+     * or a space; FormBody reads the other methods and ends it at a semicolon.
+     *
+     * @param  ServerRequestInterface $request Request with its headers
+     * @return string
+     */
+    private static function mediaType(ServerRequestInterface $request): string
+    {
+        $header = $request->getHeaderLine('Content-Type');
+        $end    = strcspn($header, $request->getMethod() === 'POST' ? ';, ' : ';');
+
+        return strtolower(trim(substr($header, 0, $end)));
     }
 
     /**
@@ -258,13 +311,13 @@ abstract class TestCase extends PHPUnitTestCase
      */
     private function withRequestBody(ServerRequestInterface $request, string $body): ServerRequestInterface
     {
+        // What PHP does to fill $_POST, which is empty for any other body.
+        $fields = [];
         if (self::carriesForm($request)) {
-            // What PHP does to fill $_POST.
             parse_str($body, $fields);
-            $request = $request->withParsedBody($fields);
         }
 
-        return JsonBody::parse(RawBody::read($request, static fn (): string => $body, $this->app->maxBodySize));
+        return JsonBody::parse(RawBody::read($request->withParsedBody($fields), static fn (): string => $body, $this->app->maxBodySize));
     }
 
     /**

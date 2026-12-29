@@ -11,6 +11,7 @@ use JsonException;
 use LogicException;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\TestHandler;
+use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -26,6 +27,7 @@ use Sloop\Http\Middleware\CsrfMiddleware;
 use Sloop\Log\Log;
 use Sloop\Support\Env;
 use Sloop\Testing\TestCase;
+use Sloop\Testing\TestResponse;
 use Sloop\Tests\Support\ThrowsAssertions;
 use Sloop\Tests\Unit\Testing\Stub\EchoController;
 use stdClass;
@@ -215,6 +217,74 @@ final class TestCaseTest extends TestCase
         $this->assertTrue($handler->hasCriticalThatContains('broken'));
     }
 
+    public function testClientAddressAndHostAreThoseOfALocalRequest(): void
+    {
+        $echoed = $this->echoed('GET');
+
+        $this->assertSame(['127.0.0.1', 'localhost', []], [$echoed['ip'], $echoed['host'], $echoed['form']]);
+        $this->assertSame('a.test', $this->echoed('GET', headers: ['host' => 'a.test'])['host']);
+        $this->request('GET', 'http://b.test:8080/echo')->assertJsonPath('host', 'b.test:8080');
+    }
+
+    public function testOriginIsComparedWithTheHost(): void
+    {
+        $this->request('POST', '/echo', json: [], headers: ['Origin' => 'http://localhost'])->assertStatus(200);
+        $this->request('POST', '/echo', json: [], headers: ['Origin' => 'http://other.test'])->assertStatus(403);
+    }
+
+    public function testAnotherClientAddressIsSentWithAPsrRequest(): void
+    {
+        $request = new ServerRequest(
+            'POST',
+            '/echo',
+            ['Content-Type' => 'application/json', 'Sec-Fetch-Site' => 'same-origin'],
+            serverParams: ['REMOTE_ADDR' => '192.0.2.1'],
+        );
+
+        new TestResponse($this->app->run($request->withParsedBody(['a' => 1])))
+            ->assertStatus(200)
+            ->assertJsonPath('ip', '192.0.2.1')
+            ->assertJsonPath('body', ['a' => 1]);
+    }
+
+    public function testContentTypeEndsWhereTheReaderOfTheMethodEndsIt(): void
+    {
+        foreach ([',x', ' x', ';x', ' ;x'] as $rest) {
+            $headers = ['Content-Type' => 'application/x-www-form-urlencoded' . $rest];
+            $this->assertSame(['a' => '1'], $this->echoed('POST', body: 'a=1', headers: $headers)['form'], $rest);
+            $this->assertSame(
+                str_contains($rest, ';') ? ['a' => '1'] : [],
+                $this->echoed('PUT', body: 'a=1', headers: $headers)['form'],
+                $rest,
+            );
+        }
+        $this->assertThrows(
+            InvalidArgumentException::class,
+            fn () => $this->request('POST', '/echo', body: '--b--', headers: ['Content-Type' => 'multipart/form-data, boundary=b']),
+        );
+    }
+
+    public function testMultipartBodyOfAnotherMethodStaysRaw(): void
+    {
+        $echoed = $this->request('GET', '/echo', body: '--b--', headers: ['Content-Type' => 'multipart/form-data; boundary=b'])->json();
+
+        $this->assertSame(['--b--', []], [$echoed['raw'], $echoed['form']]);
+    }
+
+    public function testCookieHeaderAndMultipartBodyAreRefused(): void
+    {
+        $calls = [
+            fn () => $this->request('GET', '/echo', headers: ['cookie' => 'theme=dark']),
+            fn () => $this->request('POST', '/echo', body: '--b--', headers: ['Content-Type' => 'Multipart/Form-Data; boundary=b']),
+        ];
+        foreach ($calls as $call) {
+            $this->assertSame(
+                'Cookies and multipart bodies are not read here. Pass a PSR-7 request to $this->app->run().',
+                $this->assertThrows(InvalidArgumentException::class, $call)->getMessage(),
+            );
+        }
+    }
+
     public function testMoreThanOneBodyIsRefused(): void
     {
         $calls = [
@@ -316,7 +386,18 @@ final class TestCaseTest extends TestCase
             . '. Write <env name="APP_ENV" value="testing" force="true"/> in the <php> element of phpunit.xml.',
             $e->getMessage(),
         );
+        // What tearDown() would find.
+        $this->assertFalse(new ReflectionProperty(TestCase::class, 'app')->isInitialized($this));
+        $this->assertFalse(Config::isLoaded());
         $this->environment = 'testing';
+        $this->bootSloopApplication();
+    }
+
+    public function testStateIsForgottenAfterTheClassToo(): void
+    {
+        self::forgetSloopApplication();
+
+        $this->assertFalse(Config::isLoaded());
         $this->bootSloopApplication();
     }
 

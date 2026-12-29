@@ -23,6 +23,9 @@ final readonly class EchoController
             'body'  => $request->json(),
             'raw'   => (string) $request->psrRequest()->getBody(),
             'type'  => $request->header('Content-Type'),
+            'form'  => $request->psrRequest()->getParsedBody(),
+            'host'  => $request->header('Host'),
+            'ip'    => $request->ip(),
         ], \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
     }
 

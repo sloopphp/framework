@@ -153,6 +153,87 @@ final class TestResponseTest extends TestCase
         }
     }
 
+    /**
+     * @return array<string, array{string, array<array-key, mixed>, string}>
+     */
+    public static function otherKinds(): array
+    {
+        return [
+            'object for a list'               => ['{"0":"a","1":"b"}', ['a', 'b'], 'an object where a list is expected at "".'],
+            'object with its keys turned'     => ['{"1":"b","0":"a"}', ['a', 'b'], 'an object where a list is expected at "".'],
+            'object for a nested list'        => ['{"d":[{"r":{"0":1}}]}', ['d' => [['r' => [1]]]], 'an object where a list is expected at "d.0.r".'],
+            'list for an object'              => ['{"d":["a","b"]}', ['d' => [1 => 'b', 0 => 'a']], 'a list where an object is expected at "d".'],
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $expected
+     */
+    #[DataProvider('otherKinds')]
+    public function testListAndObjectAreNotEqual(string $body, array $expected, string $shown): void
+    {
+        $message = $this->failureOf(fn () => $this->response($body)->assertJson($expected));
+
+        $this->assertStringContainsString('The JSON has ' . $shown . "\nResponse body:\n" . $body, $message);
+    }
+
+    public function testListAndObjectAtAPathAreNotEqual(): void
+    {
+        $response = $this->response('{"a.b":{"0":1},"a":{"b":[1],"c":{"0":{"0":1}}}}');
+
+        $this->assertStringContainsString(
+            'The JSON has an object where a list is expected at "a.b".',
+            $this->failureOf(static fn () => $response->assertJsonPath('a.b', [1])),
+        );
+        $this->assertStringContainsString(
+            'The JSON has an object where a list is expected at "a.c.0".',
+            $this->failureOf(static fn () => $response->assertJsonPath('a.c.0', [1])),
+        );
+        $this->assertStringContainsString(
+            'The JSON has an object where a list is expected at "d.0".',
+            $this->failureOf(fn () => $this->response('{"d":[{"0":1}]}')->assertJsonPath('d', [[1]])),
+        );
+    }
+
+    public function testBodyWithAKeyPhpCannotReadAsAPropertyIsStillCompared(): void
+    {
+        $response = $this->response('{"d":["a"],"\\' . 'u0000k":1}');
+
+        $response->assertJson(['d' => ['a'], "\0k" => 1])->assertJsonPath('d', ['a']);
+        $this->assertStringContainsString(
+            'The JSON is not the expected one.',
+            $this->failureOf(static fn () => $response->assertJson(['d' => ['a'], "\0k" => 2])),
+        );
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function objectsForAList(): array
+    {
+        return [
+            'keys with a gap'               => ['{"data":[{"r":{"1":{"id":1}}}]}', 'data.0.r'],
+            'keys from 0'                   => ['{"data":[{"r":[]},{"r":{"0":{"id":1}}}]}', 'data.1.r'],
+            'in a body unreadable as object' => ['{"data":[{"r":{"1":{"id":1}}}],"\\' . 'u0000k":1}', 'data.0.r'],
+        ];
+    }
+
+    #[DataProvider('objectsForAList')]
+    public function testStructureOfEveryElementNeedsAList(string $body, string $path): void
+    {
+        $message = $this->failureOf(
+            fn () => $this->response($body)->assertJsonStructure(['data' => ['*' => ['r' => ['*' => ['id']]]]]),
+        );
+
+        $this->assertStringContainsString('The JSON has an object where a list is expected at "' . $path . '".', $message);
+    }
+
+    public function testStructureOfEveryElementAllowsAnEmptyObjectAndAnyReadableList(): void
+    {
+        $this->response('{"data":{}}')->assertJsonStructure(['data' => ['*' => ['id']]]);
+        $this->response('{"data":[{"id":1}],"\\' . 'u0000k":1}')->assertJsonStructure(['data' => ['*' => ['id']]]);
+    }
+
     public function testJsonReadsTheBodyAsAnArray(): void
     {
         $this->assertSame(['data' => ['id' => 10, 'rate' => 1.0]], $this->response('{"data":{"id":10,"rate":1.0}}')->json());
