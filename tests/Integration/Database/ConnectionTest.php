@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Sloop\Database\Connection;
 use Sloop\Database\Dialect;
 use Sloop\Database\Exception\DatabaseConnectionException;
+use Sloop\Database\Exception\DatabaseException;
 use Sloop\Database\Exception\ForeignKeyViolationException;
 use Sloop\Database\Exception\QueryException;
 use Sloop\Database\Exception\SyntaxErrorException;
@@ -41,6 +42,7 @@ final class ConnectionTest extends IntegrationTestCase
         $this->connection->statement('DROP TABLE IF EXISTS sloop_fk_child');
         $this->connection->statement('DROP TABLE IF EXISTS sloop_fk_parent');
         $this->connection->statement('DROP TABLE IF EXISTS sloop_connection_test');
+        $this->connection->statement('DROP TABLE IF EXISTS sloop_ddl_in_transaction');
     }
 
     public function testOpenProducesConnectionWithSloopDefaults(): void
@@ -183,6 +185,22 @@ final class ConnectionTest extends IntegrationTestCase
             'SELECT name FROM sloop_connection_test',
         )->asArray();
         $this->assertSame([['name' => 'alice']], $rows);
+    }
+
+    public function testTransactionWrapperFailsWhenASchemaChangeHasCommittedIt(): void
+    {
+        $this->assertThrows(
+            DatabaseException::class,
+            fn () => $this->connection->transaction(function (Connection $db): void {
+                $db->statement('INSERT INTO sloop_connection_test (name) VALUES (?)', ['alice']);
+                $db->statement('CREATE TABLE sloop_ddl_in_transaction (id INT UNSIGNED PRIMARY KEY)');
+            }),
+        );
+
+        // The server committed both before the wrapper could.
+        $names = self::openConnection()->query('SELECT name FROM sloop_connection_test')->asArray();
+        $this->assertSame([['name' => 'alice']], $names);
+        $this->assertSame([], $this->connection->query('SELECT id FROM sloop_ddl_in_transaction')->asArray());
     }
 
     public function testUniqueConstraintViolationIsMapped(): void
