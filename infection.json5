@@ -308,7 +308,6 @@
             // from inputs that are themselves already cached (serverVersion()
             // has its own `??=`; reflection is pure), so neither the returned
             // value nor the number of round trips to a collaborator changes.
-            // Same reasoning as the Str::snake cache entry below.
             "ignore": [
                 // ValidationMessages::defaults memoizes the framework's message
                 // file. Re-reading the same file on every call returns the same
