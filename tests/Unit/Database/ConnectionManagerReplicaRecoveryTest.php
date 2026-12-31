@@ -561,7 +561,7 @@ final class ConnectionManagerReplicaRecoveryTest extends TestCase
         $held->begin();
 
         $this->first->failNextWith = 1213;
-        $this->assertThrows(DatabaseException::class, static fn () => $held->$close());
+        $this->assertThrows(DatabaseException::class, static fn () => $held->{$close}());
         $this->first->cut = true;
         $this->assertThrows(DatabaseConnectionException::class, static fn () => $held->query('SELECT 1'));
 
