@@ -400,11 +400,6 @@
             ]
         },
         "ReturnRemoval": {
-            // Str::snake's cache hit branch returns the cached
-            // value early. Removing the early return causes the body to run
-            // again and overwrite the cache with the same computed value, so
-            // the visible output is unchanged; only an unobservable performance
-            // difference remains. Equivalent in black-box test terms.
             "ignore": [
                 // Validator::assertDistinctErrorKeys returns early when no field
                 // name has a dot. Two declarations under one field were compared
@@ -433,11 +428,10 @@
                 // name: without the return it falls to the next check and
                 // returns null there. The method's other returns are not equivalent.
                 "Sloop\\Http\\RouteRequestHandler::routeValue::367",
-                "Sloop\\Support\\Str::snake",
                 // Result::constructorParameters returns the cached reflection
                 // for a class it has already read. Removing the early return
                 // re-reads the same class signature and stores the same map, so
-                // only the reflection cost differs. Same shape as Str above.
+                // only the reflection cost differs.
                 "Sloop\\Database\\Result::constructorParameters",
                 // ConnectionManager::applyQueryTimeout returns early when the
                 // pool declares no timeout. It is only ever called with a
@@ -452,8 +446,7 @@
                 "Sloop\\Validation\\StringRule::countListedKinds::719",
                 // CombiningRun::edge returns the counts it cached for a code point.
                 // Falling through computes the same counts from the same NFKD form
-                // and caches them again, so only the work differs. Same shape as
-                // the Str cache hits above.
+                // and caches them again, so only the work differs.
                 "Sloop\\Validation\\CombiningRun::edge::289",
                 // LimitInFrame::in returns the limit it brought into the same frame
                 // for the last value. Falling through brings it into the frame again
@@ -468,8 +461,7 @@
                 // validated. Falling through validates the same readonly config
                 // with the same pure validator and stores an equal PoolConfig,
                 // so only the work differs. Pinned to the line because the
-                // method's other return is killable. Same shape as the two
-                // Str cache hits above.
+                // method's other return is killable.
                 "Sloop\\Database\\ConnectionManager::resolvePool::888",
                 // Connection::castRow returns the row untouched when no column
                 // is converted. Falling through walks the same row and copies
