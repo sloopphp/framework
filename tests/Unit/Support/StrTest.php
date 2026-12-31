@@ -385,6 +385,9 @@ final class StrTest extends TestCase
         } finally {
             ini_set('pcre.backtrack_limit', (string) $limit);
         }
+
+        // The first answer is kept, so one process never sees two for a value.
+        $this->assertSame('Cannot_be_split', Str::studly('cannot_be_split'));
     }
 
     public function testSnakeCacheKeyIncludesDelimiter(): void
