@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
+use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 use Rector\Php80\Rector\Class_\ClassPropertyAssignToConstructorPromotionRector;
 use Rector\Php84\Rector\Foreach_\ForeachToArrayAllRector;
 use Rector\Php84\Rector\Foreach_\ForeachToArrayAnyRector;
@@ -60,4 +61,11 @@ return RectorConfig::configure()
         // level max (11 spots in ConnectionTest). The pre-conversion code is
         // already type-safe, so the replacement is not worth adding null handling.
         ArrayFirstLastRector::class,
+
+        // Since Rector 2.9.8 this also replaces a class name inside a longer
+        // string, and there is no option for only that part. It splits the
+        // text of exception messages, and the PHP code that tests write to
+        // files, into concatenations that are hard to read. Skipping the rule
+        // also gives up the replacement of strings that are only a class name.
+        StringClassNameToClassConstantRector::class,
     ]);
