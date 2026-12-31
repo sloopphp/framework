@@ -27,6 +27,7 @@ final class ConnectionTest extends IntegrationTestCase
     {
         $this->connection = self::openConnection();
         $this->connection->statement('DROP TABLE IF EXISTS sloop_connection_test');
+        $this->connection->statement('DROP TABLE IF EXISTS sloop_ddl_in_transaction');
         $this->connection->statement(
             'CREATE TABLE sloop_connection_test ('
                 . 'id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, '
