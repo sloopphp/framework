@@ -14,7 +14,6 @@ use ReflectionNamedType;
 use ReflectionProperty;
 use ReflectionType;
 use ReflectionUnionType;
-use Sloop\Database\Migration\Migration;
 use Sloop\Database\Query\Grammar;
 use Sloop\Http\Controller\Controller;
 use Sloop\Http\Request\ValidatedRequest;
@@ -26,7 +25,7 @@ final class InternalBoundaryTest extends TestCase
     private const string SRC_DIR = __DIR__ . '/../../../src/Sloop/';
 
     // Classes the docs tell users to subclass.
-    private const array EXTENSION_POINTS = [Controller::class, Grammar::class, Migration::class, SloopTestCase::class, ValidatedRequest::class];
+    private const array EXTENSION_POINTS = [Controller::class, Grammar::class, SloopTestCase::class, ValidatedRequest::class];
 
     /**
      * @return list<ReflectionClass<object>>

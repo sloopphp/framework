@@ -61,7 +61,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::transaction::1329": {
+        "Sloop\\Database\\Connection::transaction::1297": {
             "line": "int $backoffMs = 0,",
             "nth": 0,
             "count": 1
@@ -76,17 +76,17 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::setCastMode::578": {
+        "Sloop\\Database\\Connection::setCastMode::569": {
             "line": "if ($mode === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::query::743": {
+        "Sloop\\Database\\Connection::query::711": {
             "line": "if ($casts === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::732": {
+        "Sloop\\Database\\Config\\ConnectionConfigResolver::extractOptionalCastMode::688": {
             "line": "if ($value === CastMode::Full && !class_exists(Number::class)) {",
             "nth": 0,
             "count": 1
@@ -156,17 +156,17 @@
             "nth": 1,
             "count": 4
         },
-        "Sloop\\Database\\ConnectionManager::resolvePool::905": {
+        "Sloop\\Database\\ConnectionManager::resolvePool::888": {
             "line": "return $this->pools[$name];",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::castRow::911": {
+        "Sloop\\Database\\Connection::castRow::879": {
             "line": "return $row;",
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Database\\Connection::castForColumn::881": {
+        "Sloop\\Database\\Connection::castForColumn::849": {
             "line": "return null;",
             "nth": 0,
             "count": 2
