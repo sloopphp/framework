@@ -111,6 +111,11 @@
             "nth": 0,
             "count": 1
         },
+        "Sloop\\Support\\Str::studly::79": {
+            "line": "return self::$studlyCache[$value];",
+            "nth": 0,
+            "count": 1
+        },
         "Sloop\\Support\\Str::snake::57": {
             "line": "$cacheKey = $value . $delimiter;",
             "nth": 0,

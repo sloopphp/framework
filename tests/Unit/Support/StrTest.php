@@ -374,6 +374,19 @@ final class StrTest extends TestCase
         $this->assertSame($first, $second);
     }
 
+    public function testStudlyKeepsTheValueInOnePieceWhenItCannotBeSplit(): void
+    {
+        $limit = \ini_get('pcre.backtrack_limit');
+        // Other tests have compiled the pattern with JIT, which still matches with 1.
+        ini_set('pcre.backtrack_limit', '0');
+
+        try {
+            $this->assertSame('Cannot_be_split', Str::studly('cannot_be_split'));
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $limit);
+        }
+    }
+
     public function testSnakeCacheKeyIncludesDelimiter(): void
     {
         $underscore = Str::snake('FooBar');

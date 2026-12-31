@@ -433,6 +433,9 @@
                 // name: without the return it falls to the next check and
                 // returns null there. The method's other returns are not equivalent.
                 "Sloop\\Http\\RouteRequestHandler::routeValue::367",
+                // Str::studly returns early on a cache hit in the same way. Pinned to
+                // the line: the return of the result is killed by the same mutator.
+                "Sloop\\Support\\Str::studly::79",
                 "Sloop\\Support\\Str::snake",
                 // Result::constructorParameters returns the cached reflection
                 // for a class it has already read. Removing the early return
