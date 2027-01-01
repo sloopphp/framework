@@ -111,11 +111,6 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Support\\Str::snake::57": {
-            "line": "$cacheKey = $value . $delimiter;",
-            "nth": 0,
-            "count": 1
-        },
         "Sloop\\Encryption\\Encryptor::openCbc::259": {
             "line": "return false;",
             "nth": 0,

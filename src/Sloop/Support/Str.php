@@ -21,9 +21,9 @@ final class Str
     private static array $camelCache = [];
 
     /**
-     * snake_case conversion cache.
+     * snake_case conversion cache, by delimiter and then by value.
      *
-     * @var array<string, string>
+     * @var array<string, array<string, string>>
      */
     private static array $snakeCache = [];
 
@@ -54,17 +54,15 @@ final class Str
      */
     public static function snake(string $value, string $delimiter = '_'): string
     {
-        $cacheKey = $value . $delimiter;
-
-        if (isset(self::$snakeCache[$cacheKey])) {
-            return self::$snakeCache[$cacheKey];
+        if (isset(self::$snakeCache[$delimiter][$value])) {
+            return self::$snakeCache[$delimiter][$value];
         }
 
         $result = preg_replace('/[A-Z]/', $delimiter . '$0', $value) ?? $value;
         $result = preg_replace('/[-\s]+/', $delimiter, $result) ?? $result;
         $result = strtolower(trim($result, $delimiter));
 
-        return self::$snakeCache[$cacheKey] = $result;
+        return self::$snakeCache[$delimiter][$value] = $result;
     }
 
     /**

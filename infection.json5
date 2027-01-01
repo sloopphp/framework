@@ -386,18 +386,6 @@
                 "Sloop\\Http\\Middleware\\Origin::isCanonicalHost::127"
             ]
         },
-        "Concat": {
-            // Str::snake builds its cache key as `$value . $delimiter`.
-            // Reversing the operands to `$delimiter . $value` still yields
-            // a unique cache key for each (value, delimiter) pair, so the
-            // observable behaviour (return value, cache hit/miss outcome) is
-            // identical. Equivalent mutant. Pinned to the line: the
-            // delimiter concatenation further down is killed by the same
-            // mutator.
-            "ignore": [
-                "Sloop\\Support\\Str::snake::57"
-            ]
-        },
         "ReturnRemoval": {
             "ignore": [
                 // Validator::assertDistinctErrorKeys returns early when no field
