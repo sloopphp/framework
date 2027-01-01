@@ -278,26 +278,56 @@ final class DatabasePasswordRedactionTest extends TestCase
         $this->assertSame([self::SECRET], $this->factory->passwords());
     }
 
-    public function testPasswordsAreLookedForNoDeeperThanAReplicaEntry(): void
+    public function testPasswordsAreWrappedAtAnyDepth(): void
     {
-        $sealed = SealedPasswords::seal(['read' => [['password' => 'a', 'options' => ['password' => 'b']]]]);
+        $config = ['read' => ['tokyo' => [['host' => 'replica', 'password' => 'a']]]];
+        $sealed = SealedPasswords::seal($config);
 
-        $this->assertEquals(['read' => [['password' => new SensitiveParameterValue('a'), 'options' => ['password' => 'b']]]], $sealed);
-        $this->assertSame(['read' => [['password' => 'a', 'options' => ['password' => 'b']]]], SealedPasswords::unseal($sealed));
+        $this->assertEquals(['read' => ['tokyo' => [['host' => 'replica', 'password' => new SensitiveParameterValue('a')]]]], $sealed);
+        $this->assertSame($config, SealedPasswords::unseal($sealed));
     }
 
-    public function testConfigThatIsNotAnArrayKeepsTheOtherPasswordsOutOfTheTrace(): void
+    public function testPasswordsAreWrappedInEveryPlaceTheSameReferenceIsUsed(): void
     {
-        $configs = ['main' => self::POOL, 'old' => null];
+        $replica = ['password' => 'a'];
+        $sealed  = SealedPasswords::seal(['read' => [&$replica, &$replica]]);
 
-        $e = $this->assertThrows(TypeError::class, fn (): object => new ReflectionClass(ConnectionManager::class)->newInstance(
+        $this->assertEquals(['read' => [['password' => new SensitiveParameterValue('a')], ['password' => new SensitiveParameterValue('a')]]], $sealed);
+        $this->assertSame(['password' => 'a'], $replica);
+    }
+
+    public function testAnArrayThatContainsItselfBecomesEmptyWhereItComesUpAgain(): void
+    {
+        $outer = ['password' => 'a'];
+        $inner = ['password' => 'b'];
+
+        $outer['inner'] = &$inner;
+        $inner['outer'] = &$outer;
+
+        $this->assertEquals([
+            'pool' => [
+                'password' => new SensitiveParameterValue('a'),
+                'inner'    => ['password' => new SensitiveParameterValue('b'), 'outer' => []],
+            ],
+        ], SealedPasswords::seal(['pool' => &$outer]));
+    }
+
+    public function testConfigThatIsNotAnArrayFailsOnlyWhenItsConnectionIsUsed(): void
+    {
+        $manager = new ReflectionClass(ConnectionManager::class)->newInstance(
             'main',
-            $configs,
+            ['main' => ['read' => []] + self::POOL, 'old' => null],
             $this->factory,
             new ReplicaSelectorRegistry(['random' => new RandomReplicaSelector()]),
             new InMemoryDeadReplicaCache(),
-        ));
+        );
 
+        $manager->connection();
+        $this->assertSame([self::SECRET], $this->factory->passwords());
+        $this->assertHidesPassword($manager);
+
+        $e = $this->assertThrows(TypeError::class, static fn (): string => $manager->quoteTable('users', 'old'));
+        $this->assertStringContainsString('SealedPasswords::unseal()', $e->getMessage());
         $this->assertSame([], $this->callsHoldingSecret($e));
     }
 

@@ -152,7 +152,6 @@ final class ConnectionManager
         private readonly DeadReplicaCache $deadCache,
         private readonly ?LoggerInterface $logger = null,
     ) {
-        // Not array_map(): the trace of a config that is not an array would show the arguments of array_map().
         $sealed = [];
         foreach ($configs as $name => $config) {
             $sealed[$name] = SealedPasswords::seal($config);
