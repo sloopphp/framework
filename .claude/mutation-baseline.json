@@ -247,6 +247,27 @@
             "hangs": true
         },
         {
+            "file": "src/Sloop/Validation/MessagePlaceholders.php",
+            "method": "MessagePlaceholders::names",
+            "mutator": "Assignment",
+            "diff": "-            $at += strcspn($pattern, \"'{}\", $at);\n+            $at = strcspn($pattern, \"'{}\", $at);",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Validation/MessagePlaceholders.php",
+            "method": "MessagePlaceholders::names",
+            "mutator": "PlusEqual",
+            "diff": "-            $at += $read;\n+            $at -= $read;",
+            "hangs": true
+        },
+        {
+            "file": "src/Sloop/Validation/MessagePlaceholders.php",
+            "method": "MessagePlaceholders::names",
+            "mutator": "PlusEqual",
+            "diff": "-            $at += strcspn($pattern, \"'{}\", $at);\n+            $at -= strcspn($pattern, \"'{}\", $at);",
+            "hangs": true
+        },
+        {
             "file": "src/Sloop/Validation/TimeRule.php",
             "method": "TimeRule::assertTimeOnly",
             "mutator": "DecrementInteger",
