@@ -50,34 +50,30 @@ final class SealedPasswords
     }
 
     /**
-     * Replace the password of a pool config and of each replica entry.
+     * Replace every value under a `password` key, at any depth.
      *
-     * An entry without a password, or of a shape the validation rejects, is
-     * left as it is.
+     * At any depth, because a config the validation rejects may hold a replica
+     * somewhere else than in the `read` list, and it is kept until it is used.
      *
-     * @param  array<string, mixed>  $config  Pool config
+     * The result is built anew instead of writing into the array: an entry that
+     * is a PHP reference would change the config of the caller too.
+     *
+     * @template TKey of array-key
+     * @param  array<TKey, mixed>    $config  Pool config, or an array in it
      * @param  Closure(mixed): mixed $replace Gives the new value of a password
-     * @return array<string, mixed>
+     * @return array<TKey, mixed>
      */
     private static function mapPasswords(#[SensitiveParameter] array $config, Closure $replace): array
     {
-        if (\array_key_exists('password', $config)) {
-            $config['password'] = $replace($config['password']);
-        }
-
-        $replicas = $config['read'] ?? null;
-        if (!\is_array($replicas)) {
-            return $config;
-        }
-
-        foreach ($replicas as $index => $replica) {
-            if (\is_array($replica) && \array_key_exists('password', $replica)) {
-                $replica['password'] = $replace($replica['password']);
-                $replicas[$index]    = $replica;
+        $mapped = [];
+        foreach ($config as $key => $value) {
+            if ($key === 'password') {
+                $mapped[$key] = $replace($value);
+            } else {
+                $mapped[$key] = \is_array($value) ? self::mapPasswords($value, $replace) : $value;
             }
         }
-        $config['read'] = $replicas;
 
-        return $config;
+        return $mapped;
     }
 }

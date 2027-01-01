@@ -296,7 +296,7 @@ final class Config
      * @param  callable(): T        $callback  Code to execute with overrides
      * @return T
      */
-    public static function withConfig(array $overrides, callable $callback): mixed
+    public static function withConfig(#[\SensitiveParameter] array $overrides, callable $callback): mixed
     {
         $instance = self::getInstance();
         $original = $instance->items;

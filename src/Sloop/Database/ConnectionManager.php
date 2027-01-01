@@ -115,13 +115,14 @@ final class ConnectionManager
     private array $replicaEndpoints = [];
 
     /**
-     * What the persistent Connections of one server session know in common, keyed by a hash of DSN, username and password.
+     * What the persistent Connections of one server session know in common, each with a config that opens the session.
      *
      * PDO hands out one persistent handle per DSN, username and password, so
      * two Connections built from configs with the same three share a server
-     * session.
+     * session. Not keyed by a hash of the three: a dump would show it, and a
+     * weak password can be found by hashing guesses.
      *
-     * @var array<string, SharedSession>
+     * @var list<array{ValidatedConfig, SharedSession}>
      */
     private array $sharedSessions = [];
 
@@ -151,7 +152,12 @@ final class ConnectionManager
         private readonly DeadReplicaCache $deadCache,
         private readonly ?LoggerInterface $logger = null,
     ) {
-        $this->configs = array_map(SealedPasswords::seal(...), $configs);
+        // Not array_map(): the trace of a config that is not an array would show the arguments of array_map().
+        $sealed = [];
+        foreach ($configs as $name => $config) {
+            $sealed[$name] = SealedPasswords::seal($config);
+        }
+        $this->configs = $sealed;
     }
 
     /**
@@ -645,9 +651,31 @@ final class ConnectionManager
             return;
         }
 
-        $key = hash('sha256', ConnectionConfigResolver::resolveDsn($config) . "\0" . ($config->username ?? '') . "\0" . ($config->password ?? ''));
+        foreach ($this->sharedSessions as [$opened, $session]) {
+            if (self::opensSameSession($opened, $config)) {
+                $connection->shareSession($session);
 
-        $connection->shareSession($this->sharedSessions[$key] ??= new SharedSession());
+                return;
+            }
+        }
+
+        $session                = new SharedSession();
+        $this->sharedSessions[] = [$config, $session];
+        $connection->shareSession($session);
+    }
+
+    /**
+     * Whether PDO gives two persistent connections the same handle.
+     *
+     * @param  ValidatedConfig $one   Config of one connection
+     * @param  ValidatedConfig $other Config of the other connection
+     * @return bool
+     */
+    private static function opensSameSession(ValidatedConfig $one, ValidatedConfig $other): bool
+    {
+        return ConnectionConfigResolver::resolveDsn($one) === ConnectionConfigResolver::resolveDsn($other)
+            && ($one->username ?? '') === ($other->username ?? '')
+            && ($one->password ?? '') === ($other->password ?? '');
     }
 
     /**

@@ -8,6 +8,7 @@ use Exception;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use SensitiveParameterValue;
 use Sloop\Config\Config;
 use Sloop\Config\InvalidConfigException;
@@ -29,6 +30,8 @@ use Sloop\Support\Env;
 use Sloop\Tests\Support\ThrowsAssertions;
 use Sloop\Tests\Unit\Database\Stub\PasswordRecordingConnectionFactory;
 use Sloop\Validation\ValidationMessages;
+use Throwable;
+use TypeError;
 
 final class DatabasePasswordRedactionTest extends TestCase
 {
@@ -152,15 +155,17 @@ final class DatabasePasswordRedactionTest extends TestCase
     }
 
     /**
-     * @return list<string> Calls into Sloop whose arguments hold the password
+     * @return list<string> Calls into Sloop, and from it into PHP, whose arguments hold the password
      */
-    private function callsHoldingSecret(Exception $e): array
+    private function callsHoldingSecret(Throwable $e): array
     {
         $calls     = [];
         $inspected = 0;
         foreach ($e->getTrace() as $frame) {
-            $class = $frame['class'] ?? '';
-            if (!str_starts_with($class, 'Sloop\\') || str_starts_with($class, 'Sloop\\Tests\\')) {
+            $class      = $frame['class'] ?? '';
+            $intoSloop  = str_starts_with($class, 'Sloop\\') && !str_starts_with($class, 'Sloop\\Tests\\');
+            $outOfSloop = $class === '' && str_starts_with($frame['file'] ?? '', \dirname(__DIR__, 3) . '/src/');
+            if (!$intoSloop && !$outOfSloop) {
                 continue;
             }
 
@@ -226,6 +231,57 @@ final class DatabasePasswordRedactionTest extends TestCase
         $this->assertSame([null, '', null], $this->factory->passwords());
     }
 
+    public function testConnectionManagerOfAPersistentPoolHidesAnythingDerivedFromThePassword(): void
+    {
+        $manager = $this->manager(['persistent' => true] + self::POOL);
+
+        $manager->connection(false);
+        $manager->connection();
+
+        $this->assertHidesPassword($manager);
+        // A hash of the password lets whoever reads the dump check guesses.
+        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{32}/i', $this->dumped($manager));
+    }
+
+    public function testPasswordsWrittenAsOneReferenceStayHiddenAndLeaveTheCallersConfigAlone(): void
+    {
+        $password = self::SECRET;
+        $pool     = self::POOL;
+
+        $pool['password']            = &$password;
+        $pool['read'][0]['password'] = &$password;
+
+        $manager = $this->manager($pool);
+        $manager->connection(false);
+        $manager->connection();
+
+        $this->assertHidesPassword($manager);
+        $this->assertSame([self::SECRET, self::SECRET], $this->factory->passwords());
+        $this->assertSame(self::SECRET, $password);
+    }
+
+    public function testConnectionManagerHidesThePasswordOfAReplicaThatIsNotInAList(): void
+    {
+        $manager = $this->manager(['read' => ['host' => 'replica1.internal', 'password' => self::SECRET]] + self::POOL);
+
+        $this->assertHidesPassword($manager);
+    }
+
+    public function testConfigThatIsNotAnArrayKeepsTheOtherPasswordsOutOfTheTrace(): void
+    {
+        $configs = ['main' => self::POOL, 'old' => null];
+
+        $e = $this->assertThrows(TypeError::class, fn (): object => new ReflectionClass(ConnectionManager::class)->newInstance(
+            'main',
+            $configs,
+            $this->factory,
+            new ReplicaSelectorRegistry(['random' => new RandomReplicaSelector()]),
+            new InMemoryDeadReplicaCache(),
+        ));
+
+        $this->assertSame([], $this->callsHoldingSecret($e));
+    }
+
     public function testApplicationHidesPasswords(): void
     {
         $this->writeConfig('database.php', ['default' => 'main', 'connections' => ['main' => self::POOL]]);
@@ -262,7 +318,7 @@ final class DatabasePasswordRedactionTest extends TestCase
         yield 'mistyped password key' => [
             ['pass_word' => self::SECRET], 'pass_word',
         ];
-        yield 'missing host' => [
+        yield 'host that is null' => [
             ['host' => null], 'host',
         ];
         yield 'driver that is not supported' => [
@@ -325,6 +381,48 @@ final class DatabasePasswordRedactionTest extends TestCase
 
         $this->assertSame([], $this->callsHoldingSecret($e));
         $this->assertStringContainsString($named, $e->getMessage());
+    }
+
+    // ValidatedConfig gives the password to whoever reads the property, as json_encode() does.
+    public function testReadTimeoutErrorLeavesNoValidatedConfigInTheTrace(): void
+    {
+        $e = $this->assertThrows(
+            DatabaseConfigException::class,
+            fn (): Connection => $this->manager(['read_timeout_seconds' => 1, 'query_timeout_ms' => 5000] + self::POOL)->connection(),
+        );
+
+        $arguments = [];
+        foreach ($e->getTrace() as $frame) {
+            if (($frame['class'] ?? '') === ConnectionConfigResolver::class) {
+                $arguments[] = $frame['args'] ?? [];
+            }
+        }
+        $json = (string) json_encode($arguments);
+
+        $this->assertStringContainsString('5000', $json);
+        $this->assertStringNotContainsString(self::SECRET, $json);
+    }
+
+    public function testPoolWithoutARequiredKeyKeepsPasswordOutOfTheTraceArguments(): void
+    {
+        $e = $this->assertThrows(
+            DatabaseConfigException::class,
+            fn (): Connection => $this->manager(array_diff_key(self::POOL, ['host' => 0]))->connection(),
+        );
+
+        $this->assertSame([], $this->callsHoldingSecret($e));
+    }
+
+    public function testSingleConnectionWithAMistypedKeyKeepsPasswordOutOfTheTraceArguments(): void
+    {
+        $config = ['hots' => 'a'] + array_diff_key(self::POOL, ['read' => 0]);
+
+        $e = $this->assertThrows(
+            DatabaseConfigException::class,
+            static fn (): ValidatedConfig => ConnectionConfigResolver::validate('main', $config),
+        );
+
+        $this->assertSame([], $this->callsHoldingSecret($e));
     }
 
     public function testApplicationKeepsPasswordOutOfTheTraceOfARejectedConnection(): void
@@ -390,6 +488,16 @@ final class DatabasePasswordRedactionTest extends TestCase
 
         $this->assertSame([], $this->callsHoldingSecret($e));
         $this->assertStringContainsString($key, $e->getMessage());
+    }
+
+    public function testWithConfigKeepsOverridesOutOfTheTraceArguments(): void
+    {
+        $e = $this->assertThrows(LogicException::class, static fn (): mixed => Config::withConfig(
+            ['database.connections.main.password' => self::SECRET],
+            static fn (): never => throw new LogicException('thrown by the callback'),
+        ));
+
+        $this->assertSame([], $this->callsHoldingSecret($e));
     }
 
     public function testFailureToConnectKeepsPasswordOutOfTheTraceArguments(): void

@@ -336,7 +336,7 @@ final class ConnectionConfigResolver
      * @return void
      * @throws DatabaseConfigException When an entry's read_timeout_seconds x 1000 is not greater than query_timeout_ms
      */
-    private static function assertReadTimeoutOutlastsQueryTimeout(string $name, ValidatedConfig $primary, array $replicas, int $queryTimeoutMs): void
+    private static function assertReadTimeoutOutlastsQueryTimeout(string $name, #[\SensitiveParameter] ValidatedConfig $primary, #[\SensitiveParameter] array $replicas, int $queryTimeoutMs): void
     {
         $entries = ['' => $primary];
         foreach ($replicas as $index => $replica) {

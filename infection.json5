@@ -461,7 +461,7 @@
                 // with the same pure validator and stores an equal PoolConfig,
                 // so only the work differs. Pinned to the line because the
                 // method's other return is killable.
-                "Sloop\\Database\\ConnectionManager::resolvePool::898",
+                "Sloop\\Database\\ConnectionManager::resolvePool::926",
                 // Connection::castRow returns the row untouched when no column
                 // is converted. Falling through walks the same row and copies
                 // every value across unchanged, because the isset() on an empty
