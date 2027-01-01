@@ -269,6 +269,17 @@ final class DatabasePasswordRedactionTest extends TestCase
         $this->assertHidesPassword($manager);
     }
 
+    // Kept above the configs that never end: with the limit on the depth broken, those take the process down before any assertion.
+    public function testOptionsOfAReplicaStayReadableButNotTheArraysInThem(): void
+    {
+        $config = ['read' => [['options' => ['shown' => 'readable-option', 'nested' => ['hidden-option']]]]];
+        $sealed = SealedPasswords::seal($config);
+
+        $this->assertStringContainsString('readable-option', print_r($sealed, true));
+        $this->assertStringNotContainsString('hidden-option', print_r($sealed, true));
+        $this->assertSame($config, SealedPasswords::unseal($sealed));
+    }
+
     /**
      * @return iterable<string, array{Closure(): array<mixed>}>
      */
@@ -328,16 +339,6 @@ final class DatabasePasswordRedactionTest extends TestCase
 
         $this->assertStringNotContainsString('-secret', print_r($sealed, true));
         $this->assertStringContainsString('replica', print_r($sealed, true));
-        $this->assertSame($config, SealedPasswords::unseal($sealed));
-    }
-
-    public function testOptionsOfAReplicaStayReadableButNotTheArraysInThem(): void
-    {
-        $config = ['read' => [['options' => ['shown' => 'readable-option', 'nested' => ['hidden-option']]]]];
-        $sealed = SealedPasswords::seal($config);
-
-        $this->assertStringContainsString('readable-option', print_r($sealed, true));
-        $this->assertStringNotContainsString('hidden-option', print_r($sealed, true));
         $this->assertSame($config, SealedPasswords::unseal($sealed));
     }
 
