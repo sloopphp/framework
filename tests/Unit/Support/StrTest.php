@@ -374,6 +374,38 @@ final class StrTest extends TestCase
         $this->assertSame($first, $second);
     }
 
+    public function testStudlyKeepsTheValueInOnePieceWhenItCannotBeSplit(): void
+    {
+        $limit = \ini_get('pcre.backtrack_limit');
+        // Other tests have compiled the pattern with JIT, which still matches with 1.
+        ini_set('pcre.backtrack_limit', '0');
+
+        try {
+            $this->assertSame('Cannot_be_split', Str::studly('cannot_be_split'));
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $limit);
+        }
+
+        // The first answer is kept, so one process never sees two for a value.
+        $this->assertSame('Cannot_be_split', Str::studly('cannot_be_split'));
+    }
+
+    public function testSnakeGivesTheSameAnswerForAValueItHasConverted(): void
+    {
+        $limit = \ini_get('pcre.backtrack_limit');
+        ini_set('pcre.backtrack_limit', '0');
+
+        try {
+            // Without the replacement the hyphen stays.
+            $this->assertSame('cannot-be-replaced', Str::snake('cannot-be-replaced'));
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $limit);
+        }
+
+        // The first answer is kept, so one process never sees two for a value.
+        $this->assertSame('cannot-be-replaced', Str::snake('cannot-be-replaced'));
+    }
+
     public function testSnakeCacheKeyIncludesDelimiter(): void
     {
         $underscore = Str::snake('FooBar');
