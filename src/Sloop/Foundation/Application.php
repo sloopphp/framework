@@ -19,6 +19,7 @@ use Sloop\Container\Container;
 use Sloop\Container\ContainerException;
 use Sloop\Container\EntryNotFoundException;
 use Sloop\Database\Config\ConnectionConfigResolver;
+use Sloop\Database\Config\SealedPasswords;
 use Sloop\Database\ConnectionManager;
 use Sloop\Database\Exception\DatabaseConfigException;
 use Sloop\Database\Factory\ConnectionFactory;
@@ -158,7 +159,7 @@ final class Application implements RequestHandlerInterface
     private readonly string $databaseDefault;
 
     /**
-     * Database connection configs, from database.connections.
+     * Database connection configs, from database.connections, with the passwords sealed.
      *
      * @var array<string, array<string, mixed>>
      */
@@ -666,7 +667,7 @@ final class Application implements RequestHandlerInterface
 
         return new ConnectionManager(
             defaultName: $this->databaseDefault,
-            configs: $this->databaseConnections,
+            configs: array_map(SealedPasswords::unseal(...), $this->databaseConnections),
             factory: $factory,
             replicaSelectors: $replicaSelectors,
             deadCache: $deadCache,
@@ -1081,6 +1082,8 @@ final class Application implements RequestHandlerInterface
      * holds that name is checked then, as the application may bind its own
      * registry after the Application is created.
      *
+     * The passwords in the result are sealed.
+     *
      * @return array<string, array<string, mixed>>
      * @throws DatabaseConfigException             If database is not an array or has an unsupported key, database.connections is not an array of named connections, or a connection is malformed
      */
@@ -1118,7 +1121,7 @@ final class Application implements RequestHandlerInterface
             }
 
             ConnectionConfigResolver::validatePool($name, $typed);
-            $connections[$name] = $typed;
+            $connections[$name] = SealedPasswords::seal($typed);
         }
 
         return $connections;

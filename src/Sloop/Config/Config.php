@@ -363,7 +363,7 @@ final class Config
      * @return array<array-key, mixed>
      * @throws InvalidConfigException  If an override array and the array it falls on differ in shape
      */
-    private static function mergeOverride(array $base, array $override, string $environment, string $prefix = ''): array
+    private static function mergeOverride(#[\SensitiveParameter] array $base, #[\SensitiveParameter] array $override, string $environment, string $prefix = ''): array
     {
         foreach ($override as $key => $value) {
             $current = $base[$key] ?? null;
@@ -487,7 +487,7 @@ final class Config
      * @return array<array-key, mixed>
      * @throws InvalidConfigException  If a key on the way is not an array with string keys, the file writes a key another file already wrote, or a list and an array with string keys meet under one key
      */
-    private static function mergeFile(array $items, string $segment, array $rest, array $value, string $file, string $prefix): array
+    private static function mergeFile(#[\SensitiveParameter] array $items, string $segment, array $rest, #[\SensitiveParameter] array $value, string $file, string $prefix): array
     {
         $key     = $prefix . $segment;
         $current = $items[$segment] ?? null;
@@ -541,7 +541,7 @@ final class Config
      * @return mixed
      * @throws InvalidConfigException If both sides write the key, unless both are arrays with string keys (or one side is null or an empty array)
      */
-    private static function mergeFileValue(mixed $current, mixed $value, string $key, string $file): mixed
+    private static function mergeFileValue(#[\SensitiveParameter] mixed $current, #[\SensitiveParameter] mixed $value, string $key, string $file): mixed
     {
         if ($current === null || $current === []) {
             return $value ?? $current;

@@ -29,12 +29,14 @@
          sniffs keep working everywhere else — a missing docblock in any other file is still an
          error. Verified against PHPCS 4.0.4 / PHPCompatibility 10.0.0-alpha2, the newest
          releases as of 2026-08-27; php-cs-fixer and PHPStan read the same file without
-         complaint. Drop both blocks once PHPCS tokenizes hooks: phpcs passing on Paginator.php
-         with them removed is the whole check. -->
+         complaint. Drop both blocks once PHPCS tokenizes hooks: phpcs passing on the files
+         below with them removed is the whole check. -->
     <rule ref="PHPCompatibility.Syntax.RemovedCurlyBraceArrayAccess">
+        <exclude-pattern>src/Sloop/Database/Config/ValidatedConfig.php</exclude-pattern>
         <exclude-pattern>src/Sloop/Database/Paginator.php</exclude-pattern>
     </rule>
     <rule ref="Squiz.Commenting.VariableComment.Missing">
+        <exclude-pattern>src/Sloop/Database/Config/ValidatedConfig.php</exclude-pattern>
         <exclude-pattern>src/Sloop/Database/Paginator.php</exclude-pattern>
     </rule>
 
@@ -123,8 +125,9 @@
     <!-- Detect leftover Git merge conflict markers -->
     <rule ref="Generic.VersionControl.GitMergeConflict"/>
 
-    <!-- Forbid debug functions and type-cast functions (the test of dump() itself calls it) -->
+    <!-- Forbid debug functions and type-cast functions (the tests of what a dump shows call them) -->
     <rule ref="Generic.PHP.ForbiddenFunctions">
+        <exclude-pattern>tests/Unit/Database/DatabasePasswordRedactionTest.php</exclude-pattern>
         <exclude-pattern>tests/Unit/Helpers/DumpTest.php</exclude-pattern>
         <properties>
             <property name="forbiddenFunctions" type="array">

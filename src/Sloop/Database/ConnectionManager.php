@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Sloop\Database\Config\ConnectionConfigResolver;
 use Sloop\Database\Config\PoolConfig;
+use Sloop\Database\Config\SealedPasswords;
 use Sloop\Database\Config\ValidatedConfig;
 use Sloop\Database\Exception\DatabaseConfigException;
 use Sloop\Database\Exception\DatabaseConnectionException;
@@ -125,6 +126,13 @@ final class ConnectionManager
     private array $sharedSessions = [];
 
     /**
+     * Pool configurations indexed by pool name, with the passwords sealed.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    private readonly array $configs;
+
+    /**
      * Construct a new ConnectionManager.
      *
      * @param string                              $defaultName      Pool name to return from connection()
@@ -136,12 +144,14 @@ final class ConnectionManager
      */
     public function __construct(
         private readonly string $defaultName,
-        private readonly array $configs,
+        #[SensitiveParameter]
+        array $configs,
         private readonly ConnectionFactory $factory,
         private readonly ReplicaSelectorRegistry $replicaSelectors,
         private readonly DeadReplicaCache $deadCache,
         private readonly ?LoggerInterface $logger = null,
     ) {
+        $this->configs = array_map(SealedPasswords::seal(...), $configs);
     }
 
     /**
@@ -894,7 +904,7 @@ final class ConnectionManager
             );
         }
 
-        $pool = ConnectionConfigResolver::validatePool($name, $this->configs[$name]);
+        $pool = ConnectionConfigResolver::validatePool($name, SealedPasswords::unseal($this->configs[$name]));
 
         // Fail before the read path is entered. Which identifiers are valid is
         // decided by the registry's contents, so config validation only checks
