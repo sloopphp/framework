@@ -13,6 +13,7 @@ use SensitiveParameterValue;
 use Sloop\Config\Config;
 use Sloop\Config\InvalidConfigException;
 use Sloop\Database\Config\ConnectionConfigResolver;
+use Sloop\Database\Config\SealedPasswords;
 use Sloop\Database\Config\ValidatedConfig;
 use Sloop\Database\Connection;
 use Sloop\Database\ConnectionManager;
@@ -265,6 +266,24 @@ final class DatabasePasswordRedactionTest extends TestCase
         $manager = $this->manager(['read' => ['host' => 'replica1.internal', 'password' => self::SECRET]] + self::POOL);
 
         $this->assertHidesPassword($manager);
+    }
+
+    public function testConfigHoldingAnArrayThatContainsItselfStillConnects(): void
+    {
+        $options    = [];
+        $options[1] = &$options;
+
+        $this->manager(['options' => $options, 'read' => []] + self::POOL)->connection();
+
+        $this->assertSame([self::SECRET], $this->factory->passwords());
+    }
+
+    public function testPasswordsAreLookedForNoDeeperThanAReplicaEntry(): void
+    {
+        $sealed = SealedPasswords::seal(['read' => [['password' => 'a', 'options' => ['password' => 'b']]]]);
+
+        $this->assertEquals(['read' => [['password' => new SensitiveParameterValue('a'), 'options' => ['password' => 'b']]]], $sealed);
+        $this->assertSame(['read' => [['password' => 'a', 'options' => ['password' => 'b']]]], SealedPasswords::unseal($sealed));
     }
 
     public function testConfigThatIsNotAnArrayKeepsTheOtherPasswordsOutOfTheTrace(): void
