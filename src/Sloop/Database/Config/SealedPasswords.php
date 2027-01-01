@@ -11,7 +11,8 @@ use SensitiveParameterValue;
  * Wraps the passwords of a raw pool config, so that a dump of what keeps the config does not show them.
  *
  * The rest, such as the host, stays readable, as it is what a dump is read
- * for. What is not in the form of a pool config is wrapped whole.
+ * for. A config that is not an array, and an array below the depth of a pool
+ * config, is wrapped whole.
  *
  * @internal
  */

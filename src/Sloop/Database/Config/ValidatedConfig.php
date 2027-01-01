@@ -21,8 +21,9 @@ use SensitiveParameterValue;
  * strategy receives this type.
  *
  * The password is kept in a SensitiveParameterValue, so that a dump does not
- * show it. The object therefore cannot be serialized. var_export(),
- * json_encode() and get_object_vars() read $password and do show it.
+ * show it. An object with a password therefore cannot be serialized.
+ * var_export(), json_encode() and get_object_vars() read $password and do
+ * show it.
  */
 final class ValidatedConfig
 {
