@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sloop\Tests\Unit\Database;
 
+use Closure;
 use Exception;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -268,55 +269,105 @@ final class DatabasePasswordRedactionTest extends TestCase
         $this->assertHidesPassword($manager);
     }
 
-    public function testConfigHoldingAnArrayThatContainsItselfStillConnects(): void
+    /**
+     * @return iterable<string, array{Closure(): array<mixed>}>
+     */
+    public static function endlessOptionsProvider(): iterable
     {
-        $options    = [];
-        $options[1] = &$options;
+        yield 'holds itself' => [static function (): array {
+            $options    = [];
+            $options[1] = &$options;
 
-        $this->manager(['options' => $options, 'read' => []] + self::POOL)->connection();
+            return $options;
+        }];
+        yield 'two hold each other' => [static function (): array {
+            $one    = [1 => 'x'];
+            $other  = [1 => 'y'];
+            $one[2] = &$other;
+
+            $other[2] = &$one;
+
+            return $one;
+        }];
+        yield 'the same array over and over' => [static function (): array {
+            $shared = ['password' => self::SECRET];
+            for ($i = 0; $i < 30; $i++) {
+                $shared = [$shared, $shared];
+            }
+
+            return $shared;
+        }];
+    }
+
+    /**
+     * @param Closure(): array<mixed> $options
+     */
+    #[DataProvider('endlessOptionsProvider')]
+    public function testConfigWithEndlessOptionsStillConnects(Closure $options): void
+    {
+        // Built by a function, so that no variable is left that refers to the arrays.
+        $manager = $this->manager(['options' => $options(), 'read' => []] + self::POOL);
+
+        $manager->connection();
 
         $this->assertSame([self::SECRET], $this->factory->passwords());
     }
 
-    public function testPasswordsAreWrappedAtAnyDepth(): void
+    public function testPoolThatContainsItselfHidesPasswords(): void
     {
-        $config = ['read' => ['tokyo' => [['host' => 'replica', 'password' => 'a']]]];
+        $pool           = self::POOL;
+        $pool['parent'] = &$pool;
+
+        $this->assertStringNotContainsString(self::SECRET, print_r(SealedPasswords::seal($pool), true));
+    }
+
+    public function testPasswordsAreHiddenAtAnyDepthAndComeBackAsWritten(): void
+    {
+        $config = ['password' => 'top-secret', 'read' => ['tokyo' => [['host' => 'replica', 'password' => 'inner-secret', 'options' => ['more' => ['password' => 'deep-secret']]]]]];
         $sealed = SealedPasswords::seal($config);
 
-        $this->assertEquals(['read' => ['tokyo' => [['host' => 'replica', 'password' => new SensitiveParameterValue('a')]]]], $sealed);
+        $this->assertStringNotContainsString('-secret', print_r($sealed, true));
+        $this->assertStringContainsString('replica', print_r($sealed, true));
         $this->assertSame($config, SealedPasswords::unseal($sealed));
+    }
+
+    public function testOptionsOfAReplicaStayReadableButNotTheArraysInThem(): void
+    {
+        $config = ['read' => [['options' => ['shown' => 'readable-option', 'nested' => ['hidden-option']]]]];
+        $sealed = SealedPasswords::seal($config);
+
+        $this->assertStringContainsString('readable-option', print_r($sealed, true));
+        $this->assertStringNotContainsString('hidden-option', print_r($sealed, true));
+        $this->assertSame($config, SealedPasswords::unseal($sealed));
+    }
+
+    public function testValuesThatAreAlreadyWrappedComeBackWrapped(): void
+    {
+        $config = ['password' => new SensitiveParameterValue('a'), 'host' => new SensitiveParameterValue('b')];
+
+        $this->assertSame($config, SealedPasswords::unseal(SealedPasswords::seal($config)));
     }
 
     public function testPasswordsAreWrappedInEveryPlaceTheSameReferenceIsUsed(): void
     {
-        $replica = ['password' => 'a'];
+        $replica = ['password' => self::SECRET];
         $sealed  = SealedPasswords::seal(['read' => [&$replica, &$replica]]);
 
-        $this->assertEquals(['read' => [['password' => new SensitiveParameterValue('a')], ['password' => new SensitiveParameterValue('a')]]], $sealed);
-        $this->assertSame(['password' => 'a'], $replica);
+        $this->assertStringNotContainsString(self::SECRET, print_r($sealed, true));
+        $this->assertSame(['password' => self::SECRET], $replica);
     }
 
-    public function testAnArrayThatContainsItselfBecomesEmptyWhereItComesUpAgain(): void
+    public function testMissingConfigIsToldFromAHiddenOne(): void
     {
-        $outer = ['password' => 'a'];
-        $inner = ['password' => 'b'];
-
-        $outer['inner'] = &$inner;
-        $inner['outer'] = &$outer;
-
-        $this->assertEquals([
-            'pool' => [
-                'password' => new SensitiveParameterValue('a'),
-                'inner'    => ['password' => new SensitiveParameterValue('b'), 'outer' => []],
-            ],
-        ], SealedPasswords::seal(['pool' => &$outer]));
+        $this->assertNull(SealedPasswords::seal(null));
     }
 
-    public function testConfigThatIsNotAnArrayFailsOnlyWhenItsConnectionIsUsed(): void
+    #[DataProvider('configThatIsNotAnArrayProvider')]
+    public function testConfigThatIsNotAnArrayFailsOnlyWhenItsConnectionIsUsed(?string $config): void
     {
         $manager = new ReflectionClass(ConnectionManager::class)->newInstance(
             'main',
-            ['main' => ['read' => []] + self::POOL, 'old' => null],
+            ['main' => ['read' => []] + self::POOL, 'old' => $config],
             $this->factory,
             new ReplicaSelectorRegistry(['random' => new RandomReplicaSelector()]),
             new InMemoryDeadReplicaCache(),
@@ -329,6 +380,15 @@ final class DatabasePasswordRedactionTest extends TestCase
         $e = $this->assertThrows(TypeError::class, static fn (): string => $manager->quoteTable('users', 'old'));
         $this->assertStringContainsString('SealedPasswords::unseal()', $e->getMessage());
         $this->assertSame([], $this->callsHoldingSecret($e));
+    }
+
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function configThatIsNotAnArrayProvider(): iterable
+    {
+        yield 'nothing' => [null];
+        yield 'a URL' => ['mysql://app:' . self::SECRET . '@db.internal/app'];
     }
 
     public function testApplicationHidesPasswords(): void
