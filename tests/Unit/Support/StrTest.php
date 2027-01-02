@@ -64,6 +64,12 @@ final class StrTest extends TestCase
         $this->assertSame('foo-bar', Str::snake('fooBar', '-'));
     }
 
+    public function testSnakeKeepsResultsApartWhenValueAndDelimiterJoinToTheSameString(): void
+    {
+        $this->assertSame('reportid_', Str::snake('reportId_', ''));
+        $this->assertSame('report_id', Str::snake('reportId', '_'));
+    }
+
     // -------------------------------------------------------
     // studly
     // -------------------------------------------------------

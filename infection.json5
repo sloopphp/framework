@@ -22,9 +22,7 @@
     "initialTestsPhpOptions": "-d memory_limit=-1",
     // The aggregate floor. Per mutant regressions are caught by
     // .claude/mutation-baseline.php; this only guards against a broad
-    // collapse. 99 tolerates 19 escaped mutants against the 4 that exist
-    // today, which leaves room for genuinely equivalent ones to appear
-    // before the threshold has to be revisited.
+    // collapse, and leaves room for genuinely equivalent ones to appear.
     "minMsi": 99,
     "minCoveredMsi": 99,
     "mutators": {
@@ -384,18 +382,6 @@
             // ends in a line feed and `$` without /D matches the same hosts.
             "ignore": [
                 "Sloop\\Http\\Middleware\\Origin::isCanonicalHost::127"
-            ]
-        },
-        "Concat": {
-            // Str::snake builds its cache key as `$value . $delimiter`.
-            // Reversing the operands to `$delimiter . $value` still yields
-            // a unique cache key for each (value, delimiter) pair, so the
-            // observable behaviour (return value, cache hit/miss outcome) is
-            // identical. Equivalent mutant. Pinned to the line: the
-            // delimiter concatenation further down is killed by the same
-            // mutator.
-            "ignore": [
-                "Sloop\\Support\\Str::snake::57"
             ]
         },
         "ReturnRemoval": {
