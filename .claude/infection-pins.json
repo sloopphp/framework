@@ -41,7 +41,7 @@
             "nth": 0,
             "count": 1
         },
-        "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1454": {
+        "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1457": {
             "line": "static fn (int $maxLength): string|false => file_get_contents('php://input', false, null, 0, $maxLength),",
             "nth": 0,
             "count": 1
@@ -156,7 +156,7 @@
             "nth": 1,
             "count": 4
         },
-        "Sloop\\Database\\ConnectionManager::resolvePool::888": {
+        "Sloop\\Database\\ConnectionManager::resolvePool::925": {
             "line": "return $this->pools[$name];",
             "nth": 0,
             "count": 1
@@ -171,7 +171,7 @@
             "nth": 0,
             "count": 2
         },
-        "Sloop\\Foundation\\Application::dispatchRoute::305": {
+        "Sloop\\Foundation\\Application::dispatchRoute::306": {
             "line": "return $finalHandler->handle($request);",
             "nth": 0,
             "count": 1

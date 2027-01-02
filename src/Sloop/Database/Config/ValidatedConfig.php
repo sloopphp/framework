@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Sloop\Database\Config;
 
+use SensitiveParameter;
+use SensitiveParameterValue;
+
 /**
  * Validated database connection configuration.
  *
@@ -16,9 +19,21 @@ namespace Sloop\Database\Config;
  * Constructed only by ConnectionConfigResolver, but exposed as the parameter
  * type of ReplicaSelector::pick(), so anyone implementing their own selection
  * strategy receives this type.
+ *
+ * The password is kept in a SensitiveParameterValue, so that a dump does not
+ * show it. An object with a password therefore cannot be serialized.
+ * var_export(), json_encode() and get_object_vars() read $password and do
+ * show it.
  */
-final readonly class ValidatedConfig
+final class ValidatedConfig
 {
+    /**
+     * The password in the wrapper that hides it from dumps (null when not required).
+     *
+     * @var SensitiveParameterValue|null
+     */
+    private readonly ?SensitiveParameterValue $sealedPassword;
+
     /**
      * Construct a fully validated single-connection definition.
      *
@@ -35,18 +50,40 @@ final readonly class ValidatedConfig
      * @param array<int, mixed> $options               Caller-supplied PDO attribute overrides (int keys)
      */
     public function __construct(
-        public string $driver,
-        public string $host,
-        public ?int $port,
-        public string $database,
-        public ?string $username,
-        #[\SensitiveParameter]
-        public ?string $password,
-        public ?string $charset,
-        public ?string $collation,
-        public ?int $connectTimeoutSeconds,
-        public ?int $readTimeoutSeconds,
-        public array $options,
+        public readonly string $driver,
+        public readonly string $host,
+        public readonly ?int $port,
+        public readonly string $database,
+        public readonly ?string $username,
+        #[SensitiveParameter]
+        ?string $password,
+        public readonly ?string $charset,
+        public readonly ?string $collation,
+        public readonly ?int $connectTimeoutSeconds,
+        public readonly ?int $readTimeoutSeconds,
+        public readonly array $options,
     ) {
+        $this->sealedPassword = $password === null ? null : new SensitiveParameterValue($password);
+    }
+
+    /**
+     * Database password (null when not required).
+     *
+     * @var string|null
+     */
+    public ?string $password {
+        get => $this->unsealPassword();
+    }
+
+    /**
+     * Take the password out of its wrapper.
+     *
+     * @return string|null
+     */
+    private function unsealPassword(): ?string
+    {
+        $password = $this->sealedPassword?->getValue();
+
+        return \is_string($password) ? $password : null;
     }
 }

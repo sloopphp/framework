@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Sloop\Database\Config\ConnectionConfigResolver;
 use Sloop\Database\Config\PoolConfig;
+use Sloop\Database\Config\SealedPasswords;
 use Sloop\Database\Config\ValidatedConfig;
 use Sloop\Database\Exception\DatabaseConfigException;
 use Sloop\Database\Exception\DatabaseConnectionException;
@@ -114,15 +115,23 @@ final class ConnectionManager
     private array $replicaEndpoints = [];
 
     /**
-     * What the persistent Connections of one server session know in common, keyed by a hash of DSN, username and password.
+     * What the persistent Connections of one server session know in common, each with a config that opens the session.
      *
      * PDO hands out one persistent handle per DSN, username and password, so
      * two Connections built from configs with the same three share a server
-     * session.
+     * session. Not keyed by a hash of the three: a dump would show it, and a
+     * weak password can be found by hashing guesses.
      *
-     * @var array<string, SharedSession>
+     * @var list<array{ValidatedConfig, SharedSession}>
      */
     private array $sharedSessions = [];
+
+    /**
+     * Pool configurations indexed by pool name, with the passwords sealed.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    private readonly array $configs;
 
     /**
      * Construct a new ConnectionManager.
@@ -136,12 +145,18 @@ final class ConnectionManager
      */
     public function __construct(
         private readonly string $defaultName,
-        private readonly array $configs,
+        #[SensitiveParameter]
+        array $configs,
         private readonly ConnectionFactory $factory,
         private readonly ReplicaSelectorRegistry $replicaSelectors,
         private readonly DeadReplicaCache $deadCache,
         private readonly ?LoggerInterface $logger = null,
     ) {
+        $sealed = [];
+        foreach ($configs as $name => $config) {
+            $sealed[$name] = SealedPasswords::seal($config);
+        }
+        $this->configs = $sealed;
     }
 
     /**
@@ -635,9 +650,31 @@ final class ConnectionManager
             return;
         }
 
-        $key = hash('sha256', ConnectionConfigResolver::resolveDsn($config) . "\0" . ($config->username ?? '') . "\0" . ($config->password ?? ''));
+        foreach ($this->sharedSessions as [$opened, $session]) {
+            if (self::opensSameSession($opened, $config)) {
+                $connection->shareSession($session);
 
-        $connection->shareSession($this->sharedSessions[$key] ??= new SharedSession());
+                return;
+            }
+        }
+
+        $session                = new SharedSession();
+        $this->sharedSessions[] = [$config, $session];
+        $connection->shareSession($session);
+    }
+
+    /**
+     * Whether PDO gives two persistent connections the same handle.
+     *
+     * @param  ValidatedConfig $one   Config of one connection
+     * @param  ValidatedConfig $other Config of the other connection
+     * @return bool
+     */
+    private static function opensSameSession(ValidatedConfig $one, ValidatedConfig $other): bool
+    {
+        return ConnectionConfigResolver::resolveDsn($one) === ConnectionConfigResolver::resolveDsn($other)
+            && ($one->username ?? '') === ($other->username ?? '')
+            && ($one->password ?? '') === ($other->password ?? '');
     }
 
     /**
@@ -894,7 +931,7 @@ final class ConnectionManager
             );
         }
 
-        $pool = ConnectionConfigResolver::validatePool($name, $this->configs[$name]);
+        $pool = ConnectionConfigResolver::validatePool($name, SealedPasswords::unseal($this->configs[$name]));
 
         // Fail before the read path is entered. Which identifiers are valid is
         // decided by the registry's contents, so config validation only checks

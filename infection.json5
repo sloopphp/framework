@@ -143,11 +143,11 @@
         },
         "IncrementInteger": {
             "ignore": [
-                // Application::createServerRequestFromGlobals::1454 reads php://input,
+                // Application::createServerRequestFromGlobals::1457 reads php://input,
                 // which a PHPUnit process cannot fill: it is always '' there, so the
                 // offset argument cannot change what is read in a test. The limit
                 // logic itself is in RawBody, which is tested with a reader closure.
-                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1454",
+                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1457",
                 // CombiningRun::segmentHolds splits a segment into code points. In
                 // pairs, each pair's NFKD ends with the second one's non-starters
                 // added to the first one's when the second has no starter, so the
@@ -341,10 +341,10 @@
             ]
         },
         "FalseValue": {
-            // Application::createServerRequestFromGlobals::1454: see IncrementInteger
+            // Application::createServerRequestFromGlobals::1457: see IncrementInteger
             // (php://input is always '' in a PHPUnit process).
             "ignore": [
-                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1454",
+                "Sloop\\Foundation\\Application::createServerRequestFromGlobals::1457",
                 // Validator::hasDottedName only lets assertDistinctErrorKeys skip
                 // the comparison when no field name has a dot; answering true
                 // runs the comparison, which finds nothing for such names (see
@@ -461,7 +461,7 @@
                 // with the same pure validator and stores an equal PoolConfig,
                 // so only the work differs. Pinned to the line because the
                 // method's other return is killable.
-                "Sloop\\Database\\ConnectionManager::resolvePool::888",
+                "Sloop\\Database\\ConnectionManager::resolvePool::925",
                 // Connection::castRow returns the row untouched when no column
                 // is converted. Falling through walks the same row and copies
                 // every value across unchanged, because the isset() on an empty
@@ -501,7 +501,7 @@
                 // middleware. The fall-through builds a MiddlewareDispatcher
                 // with an empty pipeline, which delegates straight to the same
                 // final handler and returns the same response.
-                "Sloop\\Foundation\\Application::dispatchRoute::305",
+                "Sloop\\Foundation\\Application::dispatchRoute::306",
                 // TracingMiddleware::extractParent returns null for an empty
                 // header. The fall-through runs the traceparent regex against
                 // '', which cannot match, and returns null on the next line.

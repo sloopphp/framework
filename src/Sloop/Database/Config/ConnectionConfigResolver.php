@@ -243,7 +243,7 @@ final class ConnectionConfigResolver
      * @return ValidatedConfig         Validated, typed view of the config
      * @throws DatabaseConfigException When any key is unknown, a required key is missing, or a value has the wrong type or is not allowed
      */
-    public static function validate(string $name, array $config): ValidatedConfig
+    public static function validate(string $name, #[\SensitiveParameter] array $config): ValidatedConfig
     {
         self::assertNoUnknownKeys($name, $config);
         self::assertRequiredKeysPresent($name, $config);
@@ -276,7 +276,7 @@ final class ConnectionConfigResolver
      * @return PoolConfig              Validated pool with primary + replicas + behavior settings
      * @throws DatabaseConfigException When any key is unknown, required key is missing, a value has the wrong type or is not allowed, an entry's read_timeout_seconds x 1000 is not greater than query_timeout_ms, or casts is CastMode::Full without the bcmath extension
      */
-    public static function validatePool(string $name, array $config): PoolConfig
+    public static function validatePool(string $name, #[\SensitiveParameter] array $config): PoolConfig
     {
         self::assertNoUnknownPoolKeys($name, $config);
 
@@ -336,7 +336,7 @@ final class ConnectionConfigResolver
      * @return void
      * @throws DatabaseConfigException When an entry's read_timeout_seconds x 1000 is not greater than query_timeout_ms
      */
-    private static function assertReadTimeoutOutlastsQueryTimeout(string $name, ValidatedConfig $primary, array $replicas, int $queryTimeoutMs): void
+    private static function assertReadTimeoutOutlastsQueryTimeout(string $name, #[\SensitiveParameter] ValidatedConfig $primary, #[\SensitiveParameter] array $replicas, int $queryTimeoutMs): void
     {
         $entries = ['' => $primary];
         foreach ($replicas as $index => $replica) {
@@ -420,7 +420,7 @@ final class ConnectionConfigResolver
      * @return void
      * @throws DatabaseConfigException When an unknown or non-string key is present
      */
-    private static function assertNoUnknownKeys(string $name, array $config): void
+    private static function assertNoUnknownKeys(string $name, #[\SensitiveParameter] array $config): void
     {
         foreach (array_keys($config) as $key) {
             if (!\is_string($key) || !\in_array($key, self::ALLOWED_KEYS, true)) {
@@ -439,7 +439,7 @@ final class ConnectionConfigResolver
      * @return void
      * @throws DatabaseConfigException When a required key is missing
      */
-    private static function assertRequiredKeysPresent(string $name, array $config): void
+    private static function assertRequiredKeysPresent(string $name, #[\SensitiveParameter] array $config): void
     {
         foreach (self::REQUIRED_KEYS as $required) {
             if (!\array_key_exists($required, $config)) {
@@ -458,7 +458,7 @@ final class ConnectionConfigResolver
      * @return string
      * @throws DatabaseConfigException When driver is not a string or not in ALLOWED_DRIVERS
      */
-    private static function extractDriver(string $name, array $config): string
+    private static function extractDriver(string $name, #[\SensitiveParameter] array $config): string
     {
         $driver = self::extractRequiredString($name, $config, 'driver');
         if (!\in_array($driver, self::ALLOWED_DRIVERS, true)) {
@@ -479,7 +479,7 @@ final class ConnectionConfigResolver
      * @return string
      * @throws DatabaseConfigException When the value is not a string
      */
-    private static function extractRequiredString(string $name, array $config, string $key): string
+    private static function extractRequiredString(string $name, #[\SensitiveParameter] array $config, string $key): string
     {
         $value = $config[$key];
         if (!\is_string($value)) {
@@ -504,7 +504,7 @@ final class ConnectionConfigResolver
      * @return string
      * @throws DatabaseConfigException When the value is not a string or contains `;`, `=`, or a NUL byte
      */
-    private static function extractDsnSafeString(string $name, array $config, string $key): string
+    private static function extractDsnSafeString(string $name, #[\SensitiveParameter] array $config, string $key): string
     {
         $value = self::extractRequiredString($name, $config, $key);
         if (preg_match('/[;=\0]/', $value) === 1) {
@@ -525,7 +525,7 @@ final class ConnectionConfigResolver
      * @return int|null
      * @throws DatabaseConfigException When the value is present but not an int
      */
-    private static function extractOptionalInt(string $name, array $config, string $key): ?int
+    private static function extractOptionalInt(string $name, #[\SensitiveParameter] array $config, string $key): ?int
     {
         if (!\array_key_exists($key, $config)) {
             return null;
@@ -550,7 +550,7 @@ final class ConnectionConfigResolver
      * @return string|null
      * @throws DatabaseConfigException When the value is present but not null and not a string
      */
-    private static function extractOptionalNullableString(string $name, array $config, string $key): ?string
+    private static function extractOptionalNullableString(string $name, #[\SensitiveParameter] array $config, string $key): ?string
     {
         if (!\array_key_exists($key, $config)) {
             return null;
@@ -580,7 +580,7 @@ final class ConnectionConfigResolver
      * @return string|null
      * @throws DatabaseConfigException When the value is present but not a valid identifier
      */
-    private static function extractOptionalIdentifier(string $name, array $config, string $key): ?string
+    private static function extractOptionalIdentifier(string $name, #[\SensitiveParameter] array $config, string $key): ?string
     {
         if (!\array_key_exists($key, $config)) {
             return null;
@@ -610,7 +610,7 @@ final class ConnectionConfigResolver
      * @return string|null
      * @throws DatabaseConfigException When the value is not a valid identifier, or names a charset that is not allowed
      */
-    private static function extractOptionalCharset(string $name, array $config): ?string
+    private static function extractOptionalCharset(string $name, #[\SensitiveParameter] array $config): ?string
     {
         $charset = self::extractOptionalIdentifier($name, $config, 'charset');
 
@@ -637,7 +637,7 @@ final class ConnectionConfigResolver
      * @return string|null
      * @throws DatabaseConfigException When the value is not a string, or is not alphanumeric and underscore
      */
-    private static function extractOptionalPrefix(string $name, array $config): ?string
+    private static function extractOptionalPrefix(string $name, #[\SensitiveParameter] array $config): ?string
     {
         if (!\array_key_exists('prefix', $config)) {
             return null;
@@ -672,7 +672,7 @@ final class ConnectionConfigResolver
      * @return CastMode|null           The configured mode, or null when the key is absent
      * @throws DatabaseConfigException When the value is not a CastMode case, or is CastMode::Full without the bcmath extension
      */
-    private static function extractOptionalCastMode(string $name, array $config): ?CastMode
+    private static function extractOptionalCastMode(string $name, #[\SensitiveParameter] array $config): ?CastMode
     {
         if (!\array_key_exists('casts', $config)) {
             return null;
@@ -710,7 +710,7 @@ final class ConnectionConfigResolver
      * @return array<int, mixed>       Caller-supplied PDO attribute overrides
      * @throws DatabaseConfigException When `options` is present but not an int-keyed array, or sets ATTR_INIT_COMMAND
      */
-    private static function extractOptions(string $name, array $config): array
+    private static function extractOptions(string $name, #[\SensitiveParameter] array $config): array
     {
         if (!\array_key_exists('options', $config)) {
             return [];
@@ -750,7 +750,7 @@ final class ConnectionConfigResolver
      * @return void
      * @throws DatabaseConfigException When an unknown or non-string key is present at the pool level
      */
-    private static function assertNoUnknownPoolKeys(string $name, array $config): void
+    private static function assertNoUnknownPoolKeys(string $name, #[\SensitiveParameter] array $config): void
     {
         foreach (array_keys($config) as $key) {
             if (!\is_string($key) || !\in_array($key, self::ALLOWED_POOL_KEYS, true)) {
@@ -769,7 +769,7 @@ final class ConnectionConfigResolver
      * @param  array<array-key, mixed> $poolConfig Raw pool config array
      * @return array<string, mixed>    Subset containing only single-connection keys present in $poolConfig
      */
-    private static function extractSingleConnectionConfig(array $poolConfig): array
+    private static function extractSingleConnectionConfig(#[\SensitiveParameter] array $poolConfig): array
     {
         $result = [];
         foreach (self::ALLOWED_KEYS as $key) {
@@ -794,7 +794,7 @@ final class ConnectionConfigResolver
      * @return list<ValidatedConfig>   Validated replicas in declaration order (empty when `read` is absent)
      * @throws DatabaseConfigException When `read` is malformed or any replica entry is invalid
      */
-    private static function extractReplicas(string $name, array $poolConfig, array $primarySingleConfig): array
+    private static function extractReplicas(string $name, #[\SensitiveParameter] array $poolConfig, #[\SensitiveParameter] array $primarySingleConfig): array
     {
         if (!\array_key_exists('read', $poolConfig)) {
             return [];
@@ -843,7 +843,7 @@ final class ConnectionConfigResolver
      * @return bool|null
      * @throws DatabaseConfigException When the value is present but not a bool
      */
-    private static function extractOptionalHealthCheck(string $name, array $config): ?bool
+    private static function extractOptionalHealthCheck(string $name, #[\SensitiveParameter] array $config): ?bool
     {
         if (!\array_key_exists('health_check', $config)) {
             return null;
@@ -873,7 +873,7 @@ final class ConnectionConfigResolver
      * @return string|null
      * @throws DatabaseConfigException When the value is present but not a string
      */
-    private static function extractOptionalReplicaSelector(string $name, array $config): ?string
+    private static function extractOptionalReplicaSelector(string $name, #[\SensitiveParameter] array $config): ?string
     {
         if (!\array_key_exists('replica_selector', $config)) {
             return null;
@@ -897,7 +897,7 @@ final class ConnectionConfigResolver
      * @return bool|null
      * @throws DatabaseConfigException When the value is present but not a bool
      */
-    private static function extractOptionalBool(string $name, array $config, string $key): ?bool
+    private static function extractOptionalBool(string $name, #[\SensitiveParameter] array $config, string $key): ?bool
     {
         if (!\array_key_exists($key, $config)) {
             return null;
@@ -927,7 +927,7 @@ final class ConnectionConfigResolver
      * @return bool                    The configured value, or the default
      * @throws DatabaseConfigException When the key is present but not a boolean
      */
-    private static function extractBool(string $name, array $config, string $key, bool $default): bool
+    private static function extractBool(string $name, #[\SensitiveParameter] array $config, string $key, bool $default): bool
     {
         return self::extractOptionalBool($name, $config, $key) ?? $default;
     }
@@ -945,7 +945,7 @@ final class ConnectionConfigResolver
      * @return int|null
      * @throws DatabaseConfigException When the value is non-null and not an integer, or is less than 1
      */
-    private static function extractOptionalPositiveInt(string $name, array $config, string $key): ?int
+    private static function extractOptionalPositiveInt(string $name, #[\SensitiveParameter] array $config, string $key): ?int
     {
         if (!\array_key_exists($key, $config)) {
             return null;
