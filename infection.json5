@@ -442,12 +442,6 @@
                 // finds the same run and segmentHolds() fails it, so only the length
                 // of the segment it splits differs.
                 "Sloop\\Validation\\CombiningRun::allows::240",
-                // ConnectionManager::resolvePool returns the pool it already
-                // validated. Falling through validates the same readonly config
-                // with the same pure validator and stores an equal PoolConfig,
-                // so only the work differs. Pinned to the line because the
-                // method's other return is killable.
-                "Sloop\\Database\\ConnectionManager::resolvePool::925",
                 // Connection::castRow returns the row untouched when no column
                 // is converted. Falling through walks the same row and copies
                 // every value across unchanged, because the isset() on an empty

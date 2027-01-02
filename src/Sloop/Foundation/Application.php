@@ -1077,10 +1077,10 @@ final class Application implements RequestHandlerInterface
     /**
      * Read database.connections, checking the database config and every connection now.
      *
-     * ConnectionManager checks a connection again when it is first used. A
+     * ConnectionManager checks them again when it is built. A
      * replica_selector is checked to be a string here; whether the registry
-     * holds that name is checked then, as the application may bind its own
-     * registry after the Application is created.
+     * holds that name is checked when the connection is used, as the
+     * application may bind its own registry after the Application is created.
      *
      * The passwords in the result are sealed.
      *

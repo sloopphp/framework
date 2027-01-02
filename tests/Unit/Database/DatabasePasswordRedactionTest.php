@@ -262,13 +262,6 @@ final class DatabasePasswordRedactionTest extends TestCase
         $this->assertSame(self::SECRET, $password);
     }
 
-    public function testConnectionManagerHidesThePasswordOfAReplicaThatIsNotInAList(): void
-    {
-        $manager = $this->manager(['read' => ['host' => 'replica1.internal', 'password' => self::SECRET]] + self::POOL);
-
-        $this->assertHidesPassword($manager);
-    }
-
     // Kept above the configs that never end: with the limit on the depth broken, those take the process down before any assertion.
     public function testOptionsOfAReplicaStayReadableButNotTheArraysInThem(): void
     {
@@ -317,9 +310,10 @@ final class DatabasePasswordRedactionTest extends TestCase
     public function testConfigWithEndlessOptionsStillConnects(Closure $options): void
     {
         // Built by a function, so that no variable is left that refers to the arrays.
-        $manager = $this->manager(['options' => $options(), 'read' => []] + self::POOL);
+        $sealed = SealedPasswords::seal(['options' => $options(), 'read' => []] + self::POOL);
+        $this->assertStringNotContainsString(self::SECRET, print_r($sealed, true));
 
-        $manager->connection();
+        $this->manager(SealedPasswords::unseal($sealed))->connection();
 
         $this->assertSame([self::SECRET], $this->factory->passwords());
     }
@@ -358,28 +352,24 @@ final class DatabasePasswordRedactionTest extends TestCase
         $this->assertSame(['password' => self::SECRET], $replica);
     }
 
-    public function testMissingConfigIsToldFromAHiddenOne(): void
-    {
-        $this->assertNull(SealedPasswords::seal(null));
-    }
-
     #[DataProvider('configThatIsNotAnArrayProvider')]
-    public function testConfigThatIsNotAnArrayFailsOnlyWhenItsConnectionIsUsed(?string $config): void
+    public function testConfigThatIsNotAnArrayIsRejectedWithoutShowingIt(?string $config): void
     {
-        $manager = new ReflectionClass(ConnectionManager::class)->newInstance(
+        $arguments = [
             'main',
             ['main' => ['read' => []] + self::POOL, 'old' => $config],
             $this->factory,
             new ReplicaSelectorRegistry(['random' => new RandomReplicaSelector()]),
             new InMemoryDeadReplicaCache(),
+        ];
+
+        $e = $this->assertThrows(
+            TypeError::class,
+            static fn (): ConnectionManager => new ReflectionClass(ConnectionManager::class)->newInstance(...$arguments),
         );
 
-        $manager->connection();
-        $this->assertSame([self::SECRET], $this->factory->passwords());
-        $this->assertHidesPassword($manager);
-
-        $e = $this->assertThrows(TypeError::class, static fn (): string => $manager->quoteTable('users', 'old'));
-        $this->assertStringContainsString('SealedPasswords::unseal()', $e->getMessage());
+        $this->assertStringContainsString('ConnectionConfigResolver::validatePool()', $e->getMessage());
+        $this->assertStringNotContainsString(self::SECRET, $e->getMessage());
         $this->assertSame([], $this->callsHoldingSecret($e));
     }
 
@@ -470,6 +460,15 @@ final class DatabasePasswordRedactionTest extends TestCase
         yield 'read that is not a list' => [
             ['read' => 1], 'read',
         ];
+        yield 'read that is a URL' => [
+            ['read' => 'mysql://app:' . self::SECRET . '@replica1.internal/app'], 'read',
+        ];
+        yield 'replica that is a URL' => [
+            ['read' => [['host' => 'replica1.internal'], 'mysql://app:' . self::SECRET . '@replica2.internal/app']], 'read[1]',
+        ];
+        yield 'replica that is not in a list' => [
+            ['read' => ['password' => self::SECRET]], 'password',
+        ];
         yield 'mistyped key in a replica' => [
             ['read' => [['hots' => 'replica1.internal']]], 'hots',
         ];
@@ -482,15 +481,16 @@ final class DatabasePasswordRedactionTest extends TestCase
      * @param array<string, mixed> $change
      */
     #[DataProvider('rejectedPoolProvider')]
-    public function testRejectedPoolKeepsPasswordOutOfTheTraceArguments(array $change, string $named): void
+    public function testRejectedPoolKeepsPasswordOutOfTheException(array $change, string $named): void
     {
         $e = $this->assertThrows(
             DatabaseConfigException::class,
-            fn (): Connection => $this->manager($change + self::POOL)->connection(),
+            fn (): ConnectionManager => $this->manager($change + self::POOL),
         );
 
         $this->assertSame([], $this->callsHoldingSecret($e));
         $this->assertStringContainsString($named, $e->getMessage());
+        $this->assertStringNotContainsString(self::SECRET, $e->getMessage());
     }
 
     // ValidatedConfig gives the password to whoever reads the property, as json_encode() does.
@@ -498,7 +498,7 @@ final class DatabasePasswordRedactionTest extends TestCase
     {
         $e = $this->assertThrows(
             DatabaseConfigException::class,
-            fn (): Connection => $this->manager(['read_timeout_seconds' => 1, 'query_timeout_ms' => 5000] + self::POOL)->connection(),
+            fn (): ConnectionManager => $this->manager(['read_timeout_seconds' => 1, 'query_timeout_ms' => 5000] + self::POOL),
         );
 
         $arguments = [];
@@ -517,7 +517,7 @@ final class DatabasePasswordRedactionTest extends TestCase
     {
         $e = $this->assertThrows(
             DatabaseConfigException::class,
-            fn (): Connection => $this->manager(array_diff_key(self::POOL, ['host' => 0]))->connection(),
+            fn (): ConnectionManager => $this->manager(array_diff_key(self::POOL, ['host' => 0])),
         );
 
         $this->assertSame([], $this->callsHoldingSecret($e));

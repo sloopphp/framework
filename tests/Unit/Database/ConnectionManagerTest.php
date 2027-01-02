@@ -283,60 +283,74 @@ final class ConnectionManagerTest extends TestCase
         );
     }
 
-    public function testConnectionPropagatesValidationErrorsFromResolver(): void
+    public function testConstructorRejectsAPoolWithoutARequiredKey(): void
     {
-        $manager = $this->manager('master', [
+        $pools = [
             'master' => [
                 'driver' => 'mysql',
                 // host and database missing
             ],
-        ], new AlwaysFailConnectionFactory());
+        ];
 
-        $e = $this->assertThrows(DatabaseConfigException::class, static fn () => $manager->connection());
+        $e = $this->assertThrows(DatabaseConfigException::class, fn () => $this->manager('master', $pools, new AlwaysFailConnectionFactory()));
         $this->assertSame(
             'Connection [master]: missing required config key "host".',
             $e->getMessage(),
         );
     }
 
-    public function testConnectionRejectsUnsupportedDriver(): void
+    public function testConstructorRejectsAMalformedPoolThatIsNotTheDefault(): void
     {
-        $manager = $this->manager('master', [
+        $pools = [
+            'master'    => ['driver' => 'mysql', 'host' => 'localhost', 'database' => 'app'],
+            'analytics' => ['driver' => 'mysql', 'host' => 'localhost'],
+        ];
+
+        $e = $this->assertThrows(DatabaseConfigException::class, fn () => $this->manager('master', $pools, new AlwaysFailConnectionFactory()));
+        $this->assertSame(
+            'Connection [analytics]: missing required config key "database".',
+            $e->getMessage(),
+        );
+    }
+
+    public function testConstructorRejectsUnsupportedDriver(): void
+    {
+        $pools = [
             'master' => [
                 'driver'   => 'sqlite',
                 'host'     => 'localhost',
                 'database' => 'app',
             ],
-        ], new AlwaysFailConnectionFactory());
+        ];
 
-        $e = $this->assertThrows(DatabaseConfigException::class, static fn () => $manager->connection());
+        $e = $this->assertThrows(DatabaseConfigException::class, fn () => $this->manager('master', $pools, new AlwaysFailConnectionFactory()));
         $this->assertSame(
             "Connection [master]: unsupported driver \"sqlite\". Only 'mysql' is supported.",
             $e->getMessage(),
         );
     }
 
-    public function testConnectionRejectsUnknownConfigKey(): void
+    public function testConstructorRejectsUnknownConfigKey(): void
     {
-        $manager = $this->manager('master', [
+        $pools = [
             'master' => [
                 'driver'   => 'mysql',
                 'host'     => 'localhost',
                 'database' => 'app',
                 'foo'      => true,
             ],
-        ], new AlwaysFailConnectionFactory());
+        ];
 
-        $e = $this->assertThrows(DatabaseConfigException::class, static fn () => $manager->connection());
+        $e = $this->assertThrows(DatabaseConfigException::class, fn () => $this->manager('master', $pools, new AlwaysFailConnectionFactory()));
         $this->assertSame(
             'Connection [master]: unsupported config key "foo".',
             $e->getMessage(),
         );
     }
 
-    public function testConnectionPropagatesPoolStructureValidationError(): void
+    public function testConstructorRejectsAMalformedReplica(): void
     {
-        $manager = $this->manager('master', [
+        $pools = [
             'master' => [
                 'driver'   => 'mysql',
                 'host'     => 'localhost',
@@ -345,9 +359,9 @@ final class ConnectionManagerTest extends TestCase
                     ['host' => 'replica.internal', 'health_check' => false],
                 ],
             ],
-        ], new AlwaysFailConnectionFactory());
+        ];
 
-        $e = $this->assertThrows(DatabaseConfigException::class, static fn () => $manager->connection());
+        $e = $this->assertThrows(DatabaseConfigException::class, fn () => $this->manager('master', $pools, new AlwaysFailConnectionFactory()));
         $this->assertSame(
             'Connection [master]: "read[0]" has unsupported key "health_check". Pool-level keys must be set on the pool itself, not inside read[].',
             $e->getMessage(),
@@ -2116,22 +2130,6 @@ final class ConnectionManagerTest extends TestCase
         $e = $this->assertThrows(DatabaseConfigException::class, static fn () => $manager->probeReplicas('analytics'));
         $this->assertSame(
             'Database connection [analytics] is not defined.',
-            $e->getMessage(),
-        );
-    }
-
-    public function testProbeReplicasPropagatesValidationErrorsFromResolver(): void
-    {
-        $manager = $this->manager('master', [
-            'master' => [
-                'driver' => 'mysql',
-                // host and database missing
-            ],
-        ], new ScriptedConnectionFactory());
-
-        $e = $this->assertThrows(DatabaseConfigException::class, static fn () => $manager->probeReplicas());
-        $this->assertSame(
-            'Connection [master]: missing required config key "host".',
             $e->getMessage(),
         );
     }

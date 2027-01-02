@@ -36,7 +36,7 @@ final readonly class WriteConnectionRoute implements ConnectionRoute
      * Ask the pool for its primary connection.
      *
      * @return Connection
-     * @throws DatabaseConfigException     When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException     When the default pool name is not defined or its replica_selector is not registered
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When a persistent primary carries a residual transaction that cannot be rolled back
      */
@@ -51,7 +51,7 @@ final readonly class WriteConnectionRoute implements ConnectionRoute
      * @template T
      * @param  Closure(Connection): T      $read Read to run
      * @return T
-     * @throws DatabaseConfigException     When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException     When the default pool name is not defined or its replica_selector is not registered
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When the read fails, or a persistent primary carries a residual transaction that cannot be rolled back
      */

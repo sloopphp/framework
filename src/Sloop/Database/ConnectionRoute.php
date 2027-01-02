@@ -33,7 +33,7 @@ interface ConnectionRoute
      * Return the connection to run on now.
      *
      * @return Connection
-     * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException     When the pool name is not defined or its replica_selector is not registered
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When a persistent connection carries a residual transaction that cannot be rolled back
      */
@@ -47,7 +47,7 @@ interface ConnectionRoute
      * @template T
      * @param  Closure(Connection): T      $read Read to run, given the connection it runs on
      * @return T                           Whatever $read returned
-     * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException     When the pool name is not defined or its replica_selector is not registered
      * @throws DatabaseConnectionException When the connection cannot be obtained, or the read fails because the connection is lost
      * @throws DatabaseException           When the read fails, or a persistent connection carries a residual transaction that cannot be rolled back
      */

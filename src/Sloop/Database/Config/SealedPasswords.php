@@ -8,11 +8,10 @@ use SensitiveParameter;
 use SensitiveParameterValue;
 
 /**
- * Wraps the passwords of a raw pool config, so that a dump of what keeps the config does not show them.
+ * Wraps the passwords of a checked pool config, so that a dump of what keeps the config does not show them.
  *
  * The rest, such as the host, stays readable, as it is what a dump is read
- * for. A config that is not an array, and an array below the depth of a pool
- * config, is wrapped whole.
+ * for. An array below the depth of a pool config is wrapped whole.
  *
  * @internal
  */
@@ -34,20 +33,12 @@ final class SealedPasswords
      * A null password stays null, so a dump tells a missing password from a
      * hidden one.
      *
-     * A config that is not an array, such as a URL, is wrapped whole. It does
-     * not fail here but when its connection is used: one that is not used must
-     * not stop the others.
-     *
-     * @param  mixed                                                            $config Raw pool config
-     * @return ($config is array<string, mixed> ? array<string, mixed> : mixed)
+     * @param  array<string, mixed> $config Pool config
+     * @return array<string, mixed>
      */
-    public static function seal(#[SensitiveParameter] mixed $config): mixed
+    public static function seal(#[SensitiveParameter] array $config): array
     {
-        return match (true) {
-            \is_array($config) => self::sealArray($config, self::DEPTH),
-            $config === null   => null,
-            default            => new SensitiveParameterValue($config),
-        };
+        return self::sealArray($config, self::DEPTH);
     }
 
     /**
