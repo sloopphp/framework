@@ -83,7 +83,7 @@ final class ConnectionManager
     /**
      * Validated pool configs keyed by pool name.
      *
-     * @var array<string, PoolConfig>
+     * @var array<array-key, PoolConfig>
      */
     private readonly array $pools;
 
@@ -133,13 +133,13 @@ final class ConnectionManager
      * Whether `replica_selector` names a registered selector is checked when
      * the pool is used.
      *
-     * @param  string                              $defaultName      Pool name to return from connection()
-     * @param  array<string, array<string, mixed>> $configs          Pool configurations indexed by pool name
-     * @param  ConnectionFactory                   $factory          Builds Connection instances from validated configs
-     * @param  ReplicaSelectorRegistry             $replicaSelectors Maps each pool's `replica_selector` identifier to its strategy
-     * @param  DeadReplicaCache                    $deadCache        Negative cache for replicas that recently failed to connect
-     * @param  LoggerInterface|null                $logger           PSR-3 logger injected into each created Connection (typically the `database` channel); null disables query logging
-     * @throws DatabaseConfigException             When a pool config is malformed
+     * @param  string                                 $defaultName      Pool name to return from connection()
+     * @param  array<array-key, array<string, mixed>> $configs          Pool configurations indexed by pool name (a name of digits only arrives as an int key)
+     * @param  ConnectionFactory                      $factory          Builds Connection instances from validated configs
+     * @param  ReplicaSelectorRegistry                $replicaSelectors Maps each pool's `replica_selector` identifier to its strategy
+     * @param  DeadReplicaCache                       $deadCache        Negative cache for replicas that recently failed to connect
+     * @param  LoggerInterface|null                   $logger           PSR-3 logger injected into each created Connection (typically the `database` channel); null disables query logging
+     * @throws DatabaseConfigException                When a pool config is malformed, or its casts is CastMode::Full without the bcmath extension
      */
     public function __construct(
         private readonly string $defaultName,
@@ -152,7 +152,8 @@ final class ConnectionManager
     ) {
         $pools = [];
         foreach ($configs as $name => $config) {
-            $pools[$name] = ConnectionConfigResolver::validatePool($name, $config);
+            // PHP turns a pool name of digits only into an int key.
+            $pools[$name] = ConnectionConfigResolver::validatePool((string) $name, $config);
         }
         $this->pools = $pools;
     }

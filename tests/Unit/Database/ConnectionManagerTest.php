@@ -313,6 +313,19 @@ final class ConnectionManagerTest extends TestCase
         );
     }
 
+    public function testPoolNameOfDigitsOnlyIsUsable(): void
+    {
+        $manager = new ConnectionManager(
+            '2024',
+            ['2024' => ['driver' => 'mysql', 'host' => 'localhost', 'database' => 'app', 'prefix' => 'x_']],
+            new AlwaysFailConnectionFactory(),
+            new ReplicaSelectorRegistry(['random' => $this->selector]),
+            $this->deadCache,
+        );
+
+        $this->assertSame('`x_users`', $manager->quoteTable('users'));
+    }
+
     public function testConstructorRejectsUnsupportedDriver(): void
     {
         $pools = [

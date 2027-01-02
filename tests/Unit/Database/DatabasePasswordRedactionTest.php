@@ -336,6 +336,11 @@ final class DatabasePasswordRedactionTest extends TestCase
         $this->assertSame($config, SealedPasswords::unseal($sealed));
     }
 
+    public function testMissingPasswordIsToldFromAHiddenOne(): void
+    {
+        $this->assertSame(['password' => null], SealedPasswords::seal(['password' => null]));
+    }
+
     public function testValuesThatAreAlreadyWrappedComeBackWrapped(): void
     {
         $config = ['password' => new SensitiveParameterValue('a'), 'host' => new SensitiveParameterValue('b')];
