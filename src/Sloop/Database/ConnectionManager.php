@@ -10,7 +10,6 @@ use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Sloop\Database\Config\ConnectionConfigResolver;
 use Sloop\Database\Config\PoolConfig;
-use Sloop\Database\Config\SealedPasswords;
 use Sloop\Database\Config\ValidatedConfig;
 use Sloop\Database\Exception\DatabaseConfigException;
 use Sloop\Database\Exception\DatabaseConnectionException;
@@ -84,9 +83,9 @@ final class ConnectionManager
     /**
      * Validated pool configs keyed by pool name.
      *
-     * @var array<string, PoolConfig>
+     * @var array<array-key, PoolConfig>
      */
-    private array $pools = [];
+    private readonly array $pools;
 
     /**
      * Cached primary Connection instances keyed by pool name.
@@ -127,21 +126,20 @@ final class ConnectionManager
     private array $sharedSessions = [];
 
     /**
-     * Pool configurations indexed by pool name, with the passwords sealed.
-     *
-     * @var array<string, array<string, mixed>>
-     */
-    private readonly array $configs;
-
-    /**
      * Construct a new ConnectionManager.
      *
-     * @param string                              $defaultName      Pool name to return from connection()
-     * @param array<string, array<string, mixed>> $configs          Pool configurations indexed by pool name
-     * @param ConnectionFactory                   $factory          Builds Connection instances from validated configs
-     * @param ReplicaSelectorRegistry             $replicaSelectors Maps each pool's `replica_selector` identifier to its strategy
-     * @param DeadReplicaCache                    $deadCache        Negative cache for replicas that recently failed to connect
-     * @param LoggerInterface|null                $logger           PSR-3 logger injected into each created Connection (typically the `database` channel); null disables query logging
+     * Every pool config is checked now, including those of connections that are
+     * never used, so a mistake in one does not wait for its first connection.
+     * Whether `replica_selector` names a registered selector is checked when
+     * the pool is used.
+     *
+     * @param  string                                 $defaultName      Pool name to return from connection()
+     * @param  array<array-key, array<string, mixed>> $configs          Pool configurations indexed by pool name (a name of digits only arrives as an int key)
+     * @param  ConnectionFactory                      $factory          Builds Connection instances from validated configs
+     * @param  ReplicaSelectorRegistry                $replicaSelectors Maps each pool's `replica_selector` identifier to its strategy
+     * @param  DeadReplicaCache                       $deadCache        Negative cache for replicas that recently failed to connect
+     * @param  LoggerInterface|null                   $logger           PSR-3 logger injected into each created Connection (typically the `database` channel); null disables query logging
+     * @throws DatabaseConfigException                When a pool config is malformed, or its casts is CastMode::Full without the bcmath extension
      */
     public function __construct(
         private readonly string $defaultName,
@@ -152,11 +150,12 @@ final class ConnectionManager
         private readonly DeadReplicaCache $deadCache,
         private readonly ?LoggerInterface $logger = null,
     ) {
-        $sealed = [];
+        $pools = [];
         foreach ($configs as $name => $config) {
-            $sealed[$name] = SealedPasswords::seal($config);
+            // PHP turns a pool name of digits only into an int key.
+            $pools[$name] = ConnectionConfigResolver::validatePool((string) $name, $config);
         }
-        $this->configs = $sealed;
+        $this->pools = $pools;
     }
 
     /**
@@ -173,7 +172,7 @@ final class ConnectionManager
      *                                               null → primary (the manager does not read the statement, so a
      *                                               read reaches a replica only by asking for one or via select())
      * @return Connection                  Lazy-created, cached Connection
-     * @throws DatabaseConfigException     When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException     When the default pool name is not defined or its replica_selector is not registered
      * @throws DatabaseConnectionException When max_connection_attempts is exhausted on the replica path
      * @throws DatabaseException           When a persistent primary carries a residual transaction that cannot be rolled back
      */
@@ -203,7 +202,7 @@ final class ConnectionManager
      *
      * @param  Connection              $failed Connection the read just failed on
      * @return Connection|null         The connection to run the read on once more
-     * @throws DatabaseConfigException When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException When the default pool name is not defined or its replica_selector is not registered
      */
     public function otherReplicaForRetry(Connection $failed): ?Connection
     {
@@ -246,7 +245,7 @@ final class ConnectionManager
      *
      * @param  string|Expression|WindowExpression|FunctionCall|array<int|string, mixed>|Select ...$columns Columns to select, each on its own or paired with a name; none selects every column
      * @return Select                                                                          Builder for the statement
-     * @throws DatabaseConfigException                                                         When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException                                                         When the default pool name is not defined or its replica_selector is not registered
      * @throws InvalidArgumentException                                                        When a statement is given without a name, a pair is not two elements or is not a list, its name is not a string or not a single name, what it selects cannot be selected, or the grammar writes no such window function or aggregate
      */
     public function select(string|Expression|WindowExpression|FunctionCall|array|Select ...$columns): Select
@@ -268,7 +267,7 @@ final class ConnectionManager
      *
      * @param  string                  $table Table to delete from, optionally schema qualified
      * @return Delete                  Builder for the statement
-     * @throws DatabaseConfigException When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException When the default pool name is not defined or its replica_selector is not registered
      */
     public function delete(string $table): Delete
     {
@@ -287,7 +286,7 @@ final class ConnectionManager
      *
      * @param  string                  $table Table to update, optionally schema qualified
      * @return Update                  Builder for the statement
-     * @throws DatabaseConfigException When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException When the default pool name is not defined or its replica_selector is not registered
      */
     public function update(string $table): Update
     {
@@ -306,7 +305,7 @@ final class ConnectionManager
      *
      * @param  string                  $table Table to insert into, optionally schema qualified
      * @return Insert                  Builder for the statement
-     * @throws DatabaseConfigException When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException When the default pool name is not defined or its replica_selector is not registered
      */
     public function insert(string $table): Insert
     {
@@ -327,7 +326,7 @@ final class ConnectionManager
      * @param  string                   $identifier Column name, optionally qualified ('users.id')
      * @param  string|null              $name       Pool whose prefix applies; the default pool when omitted
      * @return string                   Backtick-quoted name, with the table prefix applied
-     * @throws DatabaseConfigException  When the pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException  When the pool name is not defined or its replica_selector is not registered
      * @throws InvalidArgumentException When a segment is empty, the name has more than three segments, or `*` stands where it has no meaning
      */
     public function quoteIdentifier(string $identifier, ?string $name = null): string
@@ -345,7 +344,7 @@ final class ConnectionManager
      * @param  string                   $table Table name, optionally schema qualified ('reporting.users')
      * @param  string|null              $name  Pool whose prefix applies; the default pool when omitted
      * @return string                   Backtick-quoted name, with the table prefix applied
-     * @throws DatabaseConfigException  When the pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException  When the pool name is not defined or its replica_selector is not registered
      * @throws InvalidArgumentException When a segment is empty or the name has more than two segments
      */
     public function quoteTable(string $table, ?string $name = null): string
@@ -367,7 +366,7 @@ final class ConnectionManager
      * @param  Closure(int, int):void|null $onProgress  Called after each chunk with rows written so far and the chunk index
      * @return int                         Number of rows written
      * @throws InvalidArgumentException    When $chunkSize is below 1, an identifier is malformed, an element is not a row, a row names no column, or a row names different columns than the first
-     * @throws DatabaseConfigException     When the default pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException     When the default pool name is not defined or its replica_selector is not registered
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When a statement fails, or a transaction cannot be started, committed or rolled back
      *
@@ -411,7 +410,7 @@ final class ConnectionManager
      *
      * @param  string                      $name Pool name
      * @return Connection
-     * @throws DatabaseConfigException     When the name is undefined or config is malformed
+     * @throws DatabaseConfigException     When the name is undefined or its replica_selector is not registered
      * @throws DatabaseConnectionException When the underlying PDO connection fails
      * @throws DatabaseException           When a persistent connection carries a residual transaction that cannot be rolled back
      */
@@ -459,7 +458,7 @@ final class ConnectionManager
      * @param  string                      $name         Pool name
      * @param  bool                        $allowPrimary Whether the primary may stand in when no replica can be reached
      * @return Connection
-     * @throws DatabaseConfigException     When the name is undefined or config is malformed
+     * @throws DatabaseConfigException     When the name is undefined or its replica_selector is not registered
      * @throws DatabaseConnectionException When all attempts (replica + fallback) fail
      */
     private function getReplicaConnection(string $name, bool $allowPrimary = true): Connection
@@ -596,7 +595,7 @@ final class ConnectionManager
      *
      * @param  string|null             $name Pool to probe; defaults to the configured default pool
      * @return array<string, bool>     host:port → true (probe succeeded) | false (probe failed)
-     * @throws DatabaseConfigException When the pool is undefined or its config is malformed
+     * @throws DatabaseConfigException When the pool is undefined or its replica_selector is not registered
      */
     public function probeReplicas(?string $name = null): array
     {
@@ -907,38 +906,28 @@ final class ConnectionManager
     }
 
     /**
-     * Resolve and validate the pool config for the given name.
-     *
-     * The result is kept, because select() resolves a pool for every builder
-     * it starts and validation walks the primary and every replica entry.
-     * Nothing it reads can change afterwards: the configs are readonly, the
-     * validator is pure, and the selector registry is fixed at construction.
-     * A name that fails to resolve caches nothing and fails again next time.
+     * Get the pool config for the given name.
      *
      * @param  string                  $name Pool name
      * @return PoolConfig
-     * @throws DatabaseConfigException When the name is undefined or config is malformed
+     * @throws DatabaseConfigException When the name is undefined or its replica_selector is not registered
      */
     private function resolvePool(string $name): PoolConfig
     {
-        if (isset($this->pools[$name])) {
-            return $this->pools[$name];
-        }
-
-        if (!\array_key_exists($name, $this->configs)) {
+        if (!isset($this->pools[$name])) {
             throw new DatabaseConfigException(
                 'Database connection [' . $name . '] is not defined.',
             );
         }
 
-        $pool = ConnectionConfigResolver::validatePool($name, SealedPasswords::unseal($this->configs[$name]));
+        $pool = $this->pools[$name];
 
         // Fail before the read path is entered. Which identifiers are valid is
         // decided by the registry's contents, so config validation only checks
         // that the value is a string.
         $this->replicaSelectors->get($pool->replicaSelector);
 
-        return $this->pools[$name] = $pool;
+        return $pool;
     }
 
     /**

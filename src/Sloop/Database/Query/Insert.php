@@ -210,7 +210,7 @@ final class Insert extends Builder
      * @throws LogicException              When no row was given
      * @throws InvalidArgumentException    When an identifier is malformed or a column to overwrite is not being written
      * @throws RuntimeException            When the driver declines to quote a string
-     * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException     When the pool name is not defined or its replica_selector is not registered
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When a persistent connection carries a residual transaction that cannot be rolled back
      */
@@ -247,7 +247,7 @@ final class Insert extends Builder
      * @return int|string                  Id of a row the statement wrote or overwrote, or 0 when there is none to report; see Connection::lastInsertId() for when it is a string
      * @throws LogicException              When no row was given
      * @throws InvalidArgumentException    When an identifier is malformed or a column to overwrite is not being written
-     * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException     When the pool name is not defined or its replica_selector is not registered
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When the statement fails, the server version cannot be read for upsert(), or a persistent connection carries a residual transaction that cannot be rolled back
      */
@@ -283,7 +283,7 @@ final class Insert extends Builder
      * @return int|string                  Id of the first row inserted, or 0 when no row was written or the table has no AUTO_INCREMENT column; see Connection::lastInsertId() for when it is a string
      * @throws LogicException              When no row was given, or upsert() named columns to overwrite
      * @throws InvalidArgumentException    When an identifier is malformed
-     * @throws DatabaseConfigException     When the pool name is not defined or its config is malformed
+     * @throws DatabaseConfigException     When the pool name is not defined or its replica_selector is not registered
      * @throws DatabaseConnectionException When the connection cannot be obtained
      * @throws DatabaseException           When the statement fails, or a persistent connection carries a residual transaction that cannot be rolled back
      */
